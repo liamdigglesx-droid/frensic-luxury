@@ -52,7 +52,8 @@ Server-only variables (never prefix with `VITE_`):
 - `PAYSTACK_SECRET_KEY`
 - `APP_URL`
 - `ADMIN_USERNAME`, `ADMIN_PASSWORD`
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`, `EMAIL_REPLY_TO`
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (Calendar only)
 - optional `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID`
 
 The service-role key bypasses Row Level Security and must only exist in server environments.
@@ -110,4 +111,4 @@ The security migration adds:
 - `tests/database.test.mjs`: PGlite executes the real migrations, including the recovered platform RPCs, and checks RLS, overlap/hold triggers, legacy catalog/id compatibility, role protection, and rate limits.
 - `tests/frontend.test.mjs`: jsdom boots the real bundle, exercises React Router 7 routes, safe redirects, guest token storage, and the Paystack SDK wrapper.
 
-Car rentals use a call-to-book dialog instead of Paystack; apartment stays still support card/bank-transfer checkout. Live Paystack, Gmail, Calendar, Slack, Supabase Auth email delivery, and Vercel routing still require a staging smoke test with real credentials. See `VERCEL_SETUP_GUIDE.md` for the protected-preview runner and the remaining manual checks. The guest OTP form supports 6–10 digits; the email templates must still include `{{ .Token }}` and custom SMTP is required for arbitrary guest addresses.
+Car rentals use a call-to-book dialog instead of Paystack; apartment stays still support card/bank-transfer checkout. Booking, receipt, and staff notification email is sent over domain SMTP through `api/_lib/mail.js`; Google OAuth now powers Calendar events only. Live Paystack, SMTP delivery, Calendar, Slack, Supabase Auth email delivery, and Vercel routing still require a staging smoke test with real credentials. See `VERCEL_SETUP_GUIDE.md` for the protected-preview runner and the remaining manual checks. The guest OTP form supports 6–10 digits; the email templates must still include `{{ .Token }}` and custom SMTP is required for arbitrary guest addresses.

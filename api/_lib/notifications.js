@@ -1,24 +1,8 @@
 import { getGoogleAccessToken } from './google.js';
 import { ApiError } from './http.js';
+import { BUSINESS_EMAIL, brandHeader, sendMail } from './mail.js';
 
-const BUSINESS_EMAIL = 'frensicluxuryapartment@gmail.com';
-const SITE_LOGO_URL = 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/602d336b8_Untitleddesign1.png';
-const brandHeader = `<div style="text-align:center;margin:0 0 24px"><img src="${SITE_LOGO_URL}" alt="Frensic Luxury Apartment" style="height:64px;width:auto;max-width:220px;border:0;outline:none;text-decoration:none" /></div>`;
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const encode = text => Buffer.from(text).toString('base64url');
-const mime = ({ to, subject, html }) => encode([
-  'From: Frensic Luxury Apartment <me>', `To: ${to}`,
-  `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
-  'MIME-Version: 1.0', 'Content-Type: text/html; charset=UTF-8', '', html,
-].join('\r\n'));
-
-async function sendGmail(accessToken, message) {
-  const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw: message }),
-  });
-  if (!response.ok) throw new ApiError(502, 'Email delivery failed.', 'email_failed');
-}
 
 export async function sendBookingEmail(client, booking, { receipt = false } = {}) {
   const sentColumn = receipt ? 'receipt_notification_sent_at' : 'confirmation_sent_at';
@@ -29,16 +13,15 @@ export async function sendBookingEmail(client, booking, { receipt = false } = {}
     const { data } = await client.storage.from('payment-receipts').createSignedUrl(path, 604800);
     receiptUrl = data?.signedUrl || '';
   }
-  const details = `${brandHeader}<h1>${receipt ? 'Payment receipt submitted' : 'Booking confirmed'}</h1>
+  const details = `${brandHeader()}<h1>${receipt ? 'Payment receipt submitted' : 'Booking confirmed'}</h1>
 <p>Guest: ${escapeHtml(booking.guest_name || booking.guest_email)}<br>
 Booking: ${escapeHtml(booking.item_name || 'N/A')}<br>
 Dates: ${escapeHtml(booking.start_date)} to ${escapeHtml(booking.end_date)}<br>
 Total: ₦${Number(booking.total_amount || 0).toLocaleString('en-NG')}<br>
 Reference: ${escapeHtml(booking.payment_reference || 'N/A')}</p>
 ${receiptUrl ? `<p><a href="${escapeHtml(receiptUrl)}">View payment receipt</a></p>` : ''}`;
-  const token = await getGoogleAccessToken();
-  if (!receipt) await sendGmail(token, mime({ to: booking.guest_email, subject: `Booking Confirmed — ${booking.item_name}`, html: details }));
-  await sendGmail(token, mime({ to: BUSINESS_EMAIL, subject: receipt ? `[PAYMENT RECEIPT] ${booking.item_name}` : `[NEW BOOKING] ${booking.item_name}`, html: details }));
+  if (!receipt) await sendMail({ to: booking.guest_email, subject: `Booking Confirmed — ${booking.item_name}`, html: details });
+  await sendMail({ to: BUSINESS_EMAIL, subject: receipt ? `[PAYMENT RECEIPT] ${booking.item_name}` : `[NEW BOOKING] ${booking.item_name}`, html: details });
   await client.from('bookings').update({ [sentColumn]: new Date().toISOString() }).eq('id', booking.id).is(sentColumn, null);
   return { sent: true };
 }

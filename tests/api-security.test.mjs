@@ -12,6 +12,10 @@ process.env.APP_URL = 'https://example.test';
 process.env.GOOGLE_CLIENT_ID = 'fake-google-client';
 process.env.GOOGLE_CLIENT_SECRET = 'fake-google-secret';
 process.env.GOOGLE_REFRESH_TOKEN = 'fake-google-refresh';
+process.env.SMTP_HOST = 'smtp.example.test';
+process.env.SMTP_PORT = '465';
+process.env.SMTP_USER = 'info@example.test';
+process.env.SMTP_PASS = 'fake-smtp-password';
 process.env.SLACK_BOT_TOKEN = 'fake-slack';
 process.env.SLACK_CHANNEL_ID = 'fake-channel';
 
@@ -41,6 +45,13 @@ registerHooks({
 });
 
 const external = { gmail: [], calendar: [], slack: [] };
+const { setMailTransportFactory } = await import('../api/_lib/mail.js');
+setMailTransportFactory(() => ({
+  sendMail: async message => {
+    external.gmail.push(message);
+    return { messageId: `smtp-${external.gmail.length}` };
+  },
+}));
 let paystackTransaction = null;
 globalThis.fetch = async (url, options = {}) => {
   const target = String(url);
@@ -64,8 +75,17 @@ const { default: adminHandler } = await import('../api/_lib/routes/verifyAdminCr
 const { verifyAdminToken, CURRENT_PASSWORD_ITERATIONS } = await import('../api/_lib/admin.js');
 const { sendBookingEmail, addBookingCalendarEvent, sendPaidSlack } = await import('../api/_lib/notifications.js');
 
+// Dates are derived from today so the "start date cannot be in the past"
+// guard never turns this suite red purely because the calendar advanced.
+const daysFromToday = days => {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+const windowDates = (from, to) => ({ start_date: daysFromToday(from), end_date: daysFromToday(to) });
+
 const validBooking = {
-  booking_type: 'stay', item_id: 'royal-haven', start_date: '2026-12-01', end_date: '2026-12-03',
+  booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32),
   guest_name: 'Synthetic Guest', guest_email: 'guest@example.com', guest_phone: '08000000000', guests_count: 2,
   payment_method: 'paystack', total_amount: 0, unit_price: 0,
 };
@@ -96,7 +116,7 @@ test('car rentals can be created as call-to-book without Paystack', async () => 
   await createBooking(req({
     ...validBooking,
     booking_type: 'drive', item_id: 'luxurious-style', payment_method: 'call_to_book',
-    start_date: '2027-04-10', end_date: '2027-04-12', guests_count: 2,
+    ...windowDates(40, 42), guests_count: 2,
   }), res);
   assert.equal(res.statusCode, 201, JSON.stringify(res.body));
   assert.equal(res.body.payment_method, 'call_to_book');
@@ -105,7 +125,7 @@ test('car rentals can be created as call-to-book without Paystack', async () => 
   assert.equal(res.body.total_amount, 160000);
   assert.ok(res.body.guest_access_token);
   const stay = mockResponse();
-  await createBooking(req({ ...validBooking, payment_method: 'call_to_book', start_date: '2027-05-10', end_date: '2027-05-12' }), stay);
+  await createBooking(req({ ...validBooking, payment_method: 'call_to_book', ...windowDates(50, 52) }), stay);
   assert.equal(stay.statusCode, 400);
 });
 
@@ -124,13 +144,13 @@ test('overlapping active reservations are rejected', async () => {
   await createBooking(req({ ...validBooking, guest_email: 'other@example.com' }), res);
   assert.equal(res.statusCode, 409);
   const availability = mockResponse();
-  await availabilityHandler(req({ booking_type: 'stay', item_id: 'royal-haven', start_date: '2026-12-02', end_date: '2026-12-04' }), availability);
+  await availabilityHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(31, 33) }), availability);
   assert.equal(availability.body.available, false);
 });
 
 test('payment verification requires booking access, exact amount, and is idempotent', async () => {
   const created = mockResponse();
-  await createBooking(req({ ...validBooking, start_date: '2027-01-10', end_date: '2027-01-12', guest_name: '<img src=x onerror=alert(1)>' }), created);
+  await createBooking(req({ ...validBooking, ...windowDates(60, 62), guest_name: '<img src=x onerror=alert(1)>' }), created);
   const booking = created.body;
   let res = mockResponse();
   await verifyPayment(req({ bookingId: booking.id }), res);
@@ -151,7 +171,7 @@ test('payment verification requires booking access, exact amount, and is idempot
   assert.equal(res.statusCode, 200);
   assert.equal(external.calendar.length, calendarCount);
   assert.equal(external.gmail.length, gmailCount);
-  const raw = external.gmail.map(message => Buffer.from(message.raw, 'base64url').toString()).join('\n');
+  const raw = external.gmail.map(message => String(message.html || '')).join('\n');
   assert.ok(raw.includes('&lt;img'));
   assert.ok(!raw.includes('<img src=x'));
   assert.ok(raw.includes('602d336b8_Untitleddesign1.png'));
@@ -159,7 +179,7 @@ test('payment verification requires booking access, exact amount, and is idempot
 
 test('Paystack webhook requires a valid signature and confirms payment', async () => {
   const created = mockResponse();
-  await createBooking(req({ ...validBooking, start_date: '2027-02-10', end_date: '2027-02-12' }), created);
+  await createBooking(req({ ...validBooking, ...windowDates(70, 72) }), created);
   const booking = created.body;
   const raw = Buffer.from(JSON.stringify({ event: 'charge.success', data: { reference: booking.payment_reference } }));
   const invalid = mockResponse();
@@ -188,6 +208,33 @@ test('calendar notifications require staff and do not duplicate events', async (
   assert.equal(external.calendar.length, before);
 });
 
+test('booking emails are sent through domain SMTP with a monitored reply address', async () => {
+  const { sendMail } = await import('../api/_lib/mail.js');
+  const before = external.gmail.length;
+  await sendMail({ to: 'guest@example.com', subject: 'Booking Confirmed — Royal Haven', html: '<p>Details</p>' });
+  assert.equal(external.gmail.length, before + 1);
+  const message = external.gmail.at(-1);
+  assert.equal(message.to, 'guest@example.com');
+  assert.equal(message.subject, 'Booking Confirmed — Royal Haven');
+  assert.ok(message.from.includes('Frensic Luxury Apartments'));
+  assert.ok(message.from.includes('info@example.test'));
+  assert.equal(message.replyTo, 'frensicluxuryapartment@gmail.com');
+  await assert.rejects(() => sendMail({ to: '', subject: 'x', html: 'x' }), error => error.status === 400);
+});
+
+test('SMTP failures surface as a delivery error without leaking transport details', async () => {
+  const { sendMail, setMailTransportFactory } = await import('../api/_lib/mail.js');
+  setMailTransportFactory(() => ({ sendMail: async () => { throw Object.assign(new Error('535 auth rejected'), { code: 'EAUTH' }); } }));
+  try {
+    await assert.rejects(
+      () => sendMail({ to: 'guest@example.com', subject: 'x', html: 'x' }),
+      error => error.status === 502 && error.code === 'email_failed' && !/535|EAUTH/.test(error.message),
+    );
+  } finally {
+    setMailTransportFactory(() => ({ sendMail: async message => { external.gmail.push(message); return { messageId: 'restored' }; } }));
+  }
+});
+
 test('public reviews are moderated before publication', async () => {
   const created = mockResponse();
   await dataHandler(req({ entity: 'Review', action: 'create', data: { guest_name: 'Guest', body: 'Nice', rating: 5, status: 'approved' } }), created);
@@ -208,7 +255,7 @@ test('staff cannot change catalog pricing', async () => {
 
 test('bank-transfer receipts require booking access, a prepared path, and a completed upload', async () => {
   const created = mockResponse();
-  await createBooking(req({ ...validBooking, payment_method: 'bank_transfer', start_date: '2027-03-10', end_date: '2027-03-12' }), created);
+  await createBooking(req({ ...validBooking, payment_method: 'bank_transfer', ...windowDates(80, 82) }), created);
   assert.equal(created.statusCode, 201);
   const booking = created.body;
   let res = mockResponse();
@@ -304,14 +351,16 @@ test('admin bootstrap enforces the password policy and replaces plaintext with a
 });
 
 test('unconfigured integrations fail explicitly without requests and optional Slack is skipped', async () => {
-  const names = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_CHANNEL_ID'];
+  const names = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN', 'SLACK_BOT_TOKEN', 'SLACK_CHANNEL_ID', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
+  const smtp = Object.fromEntries(['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'].map(name => [name, process.env[name]]));
   const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
   names.forEach(name => delete process.env[name]);
   const booking = { ...store.bookings.find(row => row.payment_status === 'paid'), confirmation_sent_at: null, calendar_event_id: null, slack_notified_at: null };
   const client = globalThis.__fakeClient;
   const requests = external.gmail.length + external.calendar.length + external.slack.length;
   try {
-    await assert.rejects(() => sendBookingEmail(client, booking), error => error.status === 503 && error.code === 'google_unconfigured');
+    // Mail no longer depends on Google OAuth: it fails on its own SMTP guard.
+    await assert.rejects(() => sendBookingEmail(client, booking), error => error.status === 503 && error.code === 'email_unconfigured');
     await assert.rejects(() => addBookingCalendarEvent(client, booking), error => error.status === 503 && error.code === 'google_unconfigured');
     assert.deepEqual(await sendPaidSlack(client, booking), { skipped: true, reason: 'unconfigured' });
     await assert.rejects(() => sendPaidSlack(client, booking, { test: true }), error => error.status === 503 && error.code === 'slack_unconfigured');
@@ -321,5 +370,6 @@ test('unconfigured integrations fail explicitly without requests and optional Sl
     for (const name of names) {
       if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name];
     }
+    for (const [name, value] of Object.entries(smtp)) process.env[name] = value;
   }
 });
