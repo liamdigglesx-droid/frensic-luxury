@@ -4,7 +4,7 @@ import { Clock, CheckCircle, Loader2, Mail, ShieldCheck } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
-import { isEmailOtp, normalizeEmailOtp, MAX_EMAIL_OTP_LENGTH } from '@/lib/authValidation';
+import { isEmailOtp, normalizeEmailOtp, verifyGuestOtp, MAX_EMAIL_OTP_LENGTH } from '@/lib/authValidation';
 
 function BookingCard({ booking }) {
   return (
@@ -76,8 +76,7 @@ export default function MyBookings() {
     if (!validCode) return setError('Enter the complete numeric code from your email.');
     setSending(true); setError('');
     try {
-      const { error: authError } = await supabase.auth.verifyOtp({ email: lookupEmail, token: code, type: 'email' });
-      if (authError) throw authError;
+      await verifyGuestOtp(supabase, { email: lookupEmail, code });
     } catch (err) { setError(err.message || 'Invalid or expired verification code.'); }
     finally { setSending(false); }
   };

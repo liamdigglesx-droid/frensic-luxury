@@ -58,6 +58,7 @@
     "input-otp": "^1.4.2",
     "lucide-react": "^0.475.0",
     "next-themes": "^0.4.4",
+    "nodemailer": "^10.6.4",
     "react": "^18.2.0",
     "react-day-picker": "^8.10.1",
     "react-dom": "^18.2.0",
@@ -95,5 +96,8 @@
   },
   "engines": {
     "node": "22.x"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }
