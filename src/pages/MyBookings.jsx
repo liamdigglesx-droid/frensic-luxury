@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Clock, CheckCircle, Loader2, Mail, ShieldCheck } from 'lucide-react';
+import { Clock, CheckCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
-import { isEmailOtp, normalizeEmailOtp, verifyGuestOtp, MAX_EMAIL_OTP_LENGTH } from '@/lib/authValidation';
 
 function BookingCard({ booking }) {
   return (
@@ -21,7 +19,8 @@ function BookingCard({ booking }) {
           ['Dates', `${booking.start_date} → ${booking.end_date}`],
           ['Guest', booking.guest_name],
           ['Total', `₦${Number(booking.total_amount || 0).toLocaleString()}`],
-          ['Reference', booking.payment_reference || (booking.payment_method === 'call_to_book' ? 'Call to book' : 'Bank transfer')],
+          ['Booking reference', booking.booking_reference],
+          ['Payment reference', booking.payment_reference || (booking.payment_method === 'call_to_book' ? 'Call to book' : booking.payment_method === 'bank_transfer' ? 'Bank transfer' : '—')],
         ].filter(([, value]) => value).map(([label, value]) => (
           <div key={label} className="flex justify-between gap-4 py-2" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
             <span className="text-xs tracking-widest uppercase" style={{ color: '#666' }}>{label}</span>
@@ -38,15 +37,19 @@ export default function MyBookings() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
+  const [reference, setReference] = useState('');
   const [sending, setSending] = useState(false);
   const [tab, setTab] = useState('upcoming');
   const [error, setError] = useState('');
+  // A signed-in guest keeps the historical email-scoped view; everyone else
+  // uses the reference lookup. Either way the list is now reachable without a
+  // verification email, which depended on Supabase Auth templates we do not
+  // control from this repository.
   const verifiedEmail = user?.email || '';
+  const [lookupOpen, setLookupOpen] = useState(!user?.email);
 
   useEffect(() => {
-    if (!verifiedEmail) { setBookings([]); return; }
+    if (!verifiedEmail) return;
     let active = true;
     setLoading(true); setError('');
     base44.entities.Booking.filter({ guest_email: verifiedEmail })
@@ -57,27 +60,25 @@ export default function MyBookings() {
   }, [verifiedEmail]);
 
   const lookupEmail = email.trim().toLowerCase();
-  const validCode = isEmailOtp(code);
 
-  const sendCode = async event => {
+  // Reference + booking email replaces the email-OTP gate. The reference is the
+  // secret, so a guest can always reach their own reservation without waiting on
+  // a verification email, and staff can read it out over the phone.
+  const lookupBooking = async event => {
     event.preventDefault();
-    if (!isSupabaseConfigured) return setError('Booking lookup is not configured. Please contact support.');
     setSending(true); setError('');
     try {
-      const { error: authError } = await supabase.auth.signInWithOtp({ email: lookupEmail, options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/my-bookings` } });
-      if (authError) throw authError;
-      setCodeSent(true);
-    } catch (err) { setError(err.message || 'Verification code could not be sent.'); }
-    finally { setSending(false); }
-  };
-
-  const verifyCode = async event => {
-    event.preventDefault();
-    if (!validCode) return setError('Enter the complete numeric code from your email.');
-    setSending(true); setError('');
-    try {
-      await verifyGuestOtp(supabase, { email: lookupEmail, code });
-    } catch (err) { setError(err.message || 'Invalid or expired verification code.'); }
+      const response = await fetch('/api/lookupBooking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference: reference.trim(), email: lookupEmail }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'No booking matches that reference and email.');
+      setBookings([data.booking]);
+      setLookupOpen(false);
+      setTab('pending');
+    } catch (err) { setBookings([]); setError(err.message || 'Booking could not be found.'); }
     finally { setSending(false); }
   };
 
@@ -102,25 +103,17 @@ export default function MyBookings() {
       </section>
       <section className="py-16 px-6 lg:px-16">
         <div className="max-w-4xl mx-auto">
-          {!verifiedEmail ? (
+          {lookupOpen ? (
             <div className="max-w-md mx-auto text-center">
               <div className="w-16 h-16 flex items-center justify-center mx-auto mb-6" style={{ backgroundColor: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.2)' }}><ShieldCheck size={24} style={{ color: '#C9A84C' }} /></div>
-              <h2 className="font-serif text-2xl mb-3" style={{ color: '#F9F9F9' }}>Verify Your Email</h2>
-              <p className="text-sm mb-8 leading-relaxed" style={{ color: '#aaaaaa' }}>We’ll send a one-time code to the email used for your booking. This keeps your reservation details private.</p>
-              {!codeSent ? (
-                <form onSubmit={sendCode} className="space-y-4">
-                  <input type="email" required placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} className="w-full h-12 px-4 text-sm bg-transparent outline-none" style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9' }} />
-                  <button disabled={sending} className="w-full h-12 text-xs tracking-[0.2em] uppercase font-medium disabled:opacity-50" style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}>{sending ? 'Sending…' : 'Send Verification Code'}</button>
-                </form>
-              ) : (
-                <form onSubmit={verifyCode} className="space-y-4">
-                  <p className="text-sm flex items-center justify-center gap-2" style={{ color: '#aaaaaa' }}><Mail size={14} /> Code sent to {lookupEmail}</p>
-                  <input aria-label="Email verification code" inputMode="numeric" autoComplete="one-time-code" required maxLength={MAX_EMAIL_OTP_LENGTH * 3} pattern="[0-9]{6,10}" placeholder="Enter email code" value={code} onChange={e => setCode(normalizeEmailOtp(e.target.value))} className="w-full h-12 px-4 text-center tracking-[0.2em] text-sm bg-transparent outline-none" style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9' }} />
-                  <p className="text-xs leading-relaxed" style={{ color: '#aaaaaa' }}>Enter the complete code from your email, including any leading zeros.</p>
-                  <button disabled={sending || !validCode} className="w-full h-12 text-xs tracking-[0.2em] uppercase font-medium disabled:opacity-50" style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}>{sending ? 'Verifying…' : 'View My Bookings'}</button>
-                  <button type="button" onClick={() => { setCodeSent(false); setCode(''); }} className="text-xs uppercase tracking-widest" style={{ color: '#aaaaaa' }}>Use a different email</button>
-                </form>
-              )}
+              <h2 className="font-serif text-2xl mb-3" style={{ color: '#F9F9F9' }}>Find Your Reservation</h2>
+              <p className="text-sm mb-8 leading-relaxed" style={{ color: '#aaaaaa' }}>Enter the booking reference from your confirmation along with the email address you booked with. Both are required, so your reservation stays private.</p>
+              <form onSubmit={lookupBooking} className="space-y-4">
+                <input aria-label="Booking reference" required autoComplete="off" placeholder="FL-6D029A2D" value={reference} onChange={e => setReference(e.target.value.toUpperCase())} className="w-full h-12 px-4 text-center tracking-[0.15em] text-sm bg-transparent outline-none" style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9' }} />
+                <input aria-label="Booking email" type="email" required autoComplete="email" placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} className="w-full h-12 px-4 text-sm bg-transparent outline-none" style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9' }} />
+                <button disabled={sending || !reference.trim() || !lookupEmail} className="w-full h-12 text-xs tracking-[0.2em] uppercase font-medium disabled:opacity-50" style={{ backgroundColor: '#C9A84C', color: '#050505' }}>{sending ? 'Searching…' : 'View My Booking'}</button>
+              </form>
+              <p className="text-xs leading-relaxed mt-6" style={{ color: '#777777' }}>Do not have the reference? Call us on <a href="tel:+2348037068065" style={{ color: '#C9A84C' }}>+234 803 706 8065</a> or email <a href="mailto:info@frensicluxuryapartment.com.ng" style={{ color: '#C9A84C' }}>info@frensicluxuryapartment.com.ng</a>.</p>
               {error && <p role="alert" className="text-sm mt-5 text-destructive">{error}</p>}
             </div>
           ) : loading ? (
@@ -129,8 +122,8 @@ export default function MyBookings() {
             <>
               {error && <p role="alert" className="text-sm mb-6 text-destructive">{error}</p>}
               <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
-                <div><p className="text-xs tracking-[0.15em] uppercase mb-1" style={{ color: '#aaaaaa' }}>Verified bookings for</p><p className="font-serif text-lg" style={{ color: '#F9F9F9' }}>{verifiedEmail}</p></div>
-                <button onClick={() => logout(false)} className="text-xs tracking-[0.2em] uppercase" style={{ color: '#aaaaaa' }}>Change Email</button>
+                <div><p className="text-xs tracking-[0.15em] uppercase mb-1" style={{ color: '#aaaaaa' }}>{verifiedEmail ? 'Bookings for' : 'Reservation found for'}</p><p className="font-serif text-lg" style={{ color: '#F9F9F9' }}>{verifiedEmail || lookupEmail}</p></div>
+                <button onClick={() => { if (verifiedEmail) logout(false); else { setBookings([]); setLookupOpen(true); setError(''); } }} className="text-xs tracking-[0.2em] uppercase" style={{ color: '#aaaaaa' }}>{verifiedEmail ? 'Sign out' : 'Look up another booking'}</button>
               </div>
               <div className="grid grid-cols-3 gap-4 mb-8">
                 {[{ label: 'Total Bookings', value: bookings.length }, { label: 'Upcoming', value: upcoming.length }, { label: 'Pending', value: pending.length }].map(({ label, value }) => (

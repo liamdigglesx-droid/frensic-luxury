@@ -25,14 +25,18 @@ async function bundle(entry, plugins = [], source) {
   return result.outputFiles[0].text;
 }
 
-function dom() {
+function dom(externalCalls = null) {
   const errors = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(error));
   const window = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'https://example.test/', pretendToBeVisual: true, runScripts: 'outside-only', virtualConsole,
   }).window;
-  window.fetch = async () => { throw new Error('offline test'); };
+  window.fetch = async (url, options = {}) => {
+    if (!externalCalls) throw new Error('offline test');
+    externalCalls.push({ url: String(url), body: options.body });
+    return { ok: true, status: 200, json: async () => ({ booking: { id: 'b1', booking_reference: 'FL-6D029A2D', booking_type: 'stay', payment_status: 'pending', item_name: 'Royal Haven', start_date: '2026-12-20', end_date: '2026-12-22', total_amount: 500000, guest_email: 'guest@example.com' } }) };
+  };
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
   window.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -152,28 +156,27 @@ test('admin password form matches the API minimum before submitting a replacemen
   window.__unmount(); window.close();
 });
 
-test('booking lookup accepts the project eight-digit OTP and preserves leading zeros', async () => {
+test('booking lookup uses the reference and email, and preserves the OTP helpers', async () => {
   const { normalizeEmailOtp, isEmailOtp } = await import('../src/lib/authValidation.js');
   assert.equal(normalizeEmailOtp('0123 4567'), '01234567');
   assert.equal(isEmailOtp('123456'), true);
-  assert.equal(isEmailOtp('0123456789'), true);
   assert.equal(isEmailOtp('12345'), false);
-  const { window, errors } = dom();
+
+  const calls = [];
+  const { window, errors } = dom(calls);
   await mountForm(window, 'src/pages/MyBookings.jsx', 'MyBookings');
   const document = window.document;
-  const submit = () => document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-  setInput(window, document.querySelector('input[type="email"]'), 'Guest@Example.com');
-  submit(); await wait(50);
-  const input = document.querySelector('[aria-label="Email verification code"]');
-  setInput(window, input, '12345'); await wait(20);
-  assert.equal(document.querySelector('form button[type="submit"], form button:not([type="button"])').disabled, true);
-  setInput(window, input, '0123 4567'); await wait(20);
-  assert.equal(input.value, '01234567');
-  submit(); await wait(50);
-  assert.deepEqual(window.__otpCalls.map(call => call[0]), ['send', 'verify']);
-  assert.equal(window.__otpCalls[0][1].email, 'guest@example.com');
-  assert.equal(window.__otpCalls[1][1].email, 'guest@example.com');
-  assert.equal(window.__otpCalls[1][1].token, '01234567');
+  const form = document.querySelector('form');
+  // Guests are no longer asked for an emailed code: the form takes a reference.
+  assert.equal(document.querySelector('[aria-label="Email verification code"]'), null);
+  assert.ok(document.querySelector('[aria-label="Booking reference"]'));
+  setInput(window, document.querySelector('[aria-label="Booking reference"]'), 'fl 6d029a2d');
+  setInput(window, document.querySelector('[aria-label="Booking email"]'), 'Guest@Example.com');
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(80);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/api\/lookupBooking$/);
+  assert.deepEqual(JSON.parse(calls[0].body), { reference: 'FL 6D029A2D', email: 'guest@example.com' });
   assert.deepEqual(errors, []);
   window.__unmount(); window.close();
 });

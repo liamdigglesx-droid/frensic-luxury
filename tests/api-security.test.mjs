@@ -64,6 +64,7 @@ globalThis.fetch = async (url, options = {}) => {
 };
 
 const { default: dataHandler } = await import('../api/_lib/routes/data.js');
+const { default: lookupHandler, normalizeReference } = await import('../api/_lib/routes/lookupBooking.js');
 const { default: createBooking } = await import('../api/_lib/routes/createBooking.js');
 const { default: verifyPayment } = await import('../api/_lib/routes/verifyPayment.js');
 const { default: webhook } = await import('../api/_lib/routes/paystackWebhook.js');
@@ -233,6 +234,43 @@ test('SMTP failures surface as a delivery error without leaking transport detail
   } finally {
     setMailTransportFactory(() => ({ sendMail: async message => { external.gmail.push(message); return { messageId: 'restored' }; } }));
   }
+});
+
+test('guests retrieve a booking with its reference and email, without an emailed code', async () => {
+  const created = mockResponse();
+  await createBooking(req({ ...validBooking, ...windowDates(90, 92), guest_email: 'lookup@example.com' }), created);
+  const booking = created.body;
+  const reference = booking.booking_reference;
+  assert.match(reference, /^FL-[0-9A-F]{8}$/);
+
+  // Typed sloppily, still accepted.
+  let res = mockResponse();
+  await lookupHandler(req({ reference: reference.toLowerCase().replace('fl-', 'fl '), email: 'Lookup@Example.com' }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  assert.equal(res.body.booking.id, booking.id);
+  assert.equal(res.body.booking.guest_access_hash, undefined);
+  assert.equal(res.body.booking.guest_access_token, undefined);
+
+  // Wrong email and unknown reference are indistinguishable, so the response
+  // never confirms that a reference exists.
+  const wrongEmail = mockResponse();
+  await lookupHandler(req({ reference, email: 'someone-else@example.com' }), wrongEmail);
+  assert.equal(wrongEmail.statusCode, 404);
+  const unknown = mockResponse();
+  await lookupHandler(req({ reference: 'FL-00000000', email: 'lookup@example.com' }), unknown);
+  assert.equal(unknown.statusCode, 404);
+  assert.equal(wrongEmail.body.error, unknown.body.error);
+
+  // Input validation.
+  const bad = mockResponse();
+  await lookupHandler(req({ reference: 'x', email: 'lookup@example.com' }), bad);
+  assert.equal(bad.statusCode, 400);
+  const noEmail = mockResponse();
+  await lookupHandler(req({ reference, email: 'not-an-email' }), noEmail);
+  assert.equal(noEmail.statusCode, 400);
+
+  assert.equal(normalizeReference('fl 6d029a2d'), 'FL-6D029A2D');
+  assert.equal(normalizeReference('6D029A2D'), 'FL-6D029A2D');
 });
 
 test('public reviews are moderated before publication', async () => {
