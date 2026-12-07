@@ -273,6 +273,36 @@ test('guests retrieve a booking with its reference and email, without an emailed
   assert.equal(normalizeReference('6D029A2D'), 'FL-6D029A2D');
 });
 
+test('the booking reference reaches the guest email and staff tools', async () => {
+  const { sendBookingEmail } = await import('../api/_lib/notifications.js');
+  const sent = mockResponse();
+  await createBooking(req({ ...validBooking, ...windowDates(100, 102), guest_email: 'staff-tools@example.com' }), sent);
+  const booking = sent.body;
+  const stored = store.bookings.find(row => row.id === booking.id);
+  assert.equal(stored.booking_reference, booking.booking_reference);
+
+  const client = {
+    storage: { from: () => ({ createSignedUrl: async () => ({ data: { signedUrl: 'https://example.test/r.pdf' } }) }) },
+    from: () => ({ update: () => ({ eq: () => ({ is: async () => ({ error: null }) }) }) }),
+  };
+  const before = external.gmail.length;
+  await sendBookingEmail(client, stored);
+  const guestMail = external.gmail.slice(before).find(message => message.to === 'staff-tools@example.com');
+  assert.ok(guestMail, 'the guest receives the confirmation');
+  assert.ok(guestMail.html.includes(booking.booking_reference));
+  assert.ok(guestMail.html.includes('Look the reservation up at any time'));
+
+  // Staff can read the reference, correct it, and export it.
+  const listed = mockResponse();
+  await dataHandler(req({ entity: 'Booking', action: 'list' }, { authorization: 'Bearer staff-token' }), listed);
+  const listedBooking = listed.body.find(row => row.id === booking.id);
+  assert.equal(listedBooking.booking_reference, booking.booking_reference);
+  const updated = mockResponse();
+  await dataHandler(req({ entity: 'Booking', action: 'update', id: booking.id, data: { booking_reference: 'FL-AAAABBBB' } }, { authorization: 'Bearer staff-token' }), updated);
+  assert.equal(updated.statusCode, 200);
+  assert.equal(store.bookings.find(row => row.id === booking.id).booking_reference, 'FL-AAAABBBB');
+});
+
 test('public reviews are moderated before publication', async () => {
   const created = mockResponse();
   await dataHandler(req({ entity: 'Review', action: 'create', data: { guest_name: 'Guest', body: 'Nice', rating: 5, status: 'approved' } }), created);

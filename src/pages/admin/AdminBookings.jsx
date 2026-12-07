@@ -195,7 +195,7 @@ export default function AdminBookings() {
                         <td className="px-5 py-3 font-medium" style={{ color: '#F9F9F9' }}>₦{(b.total_amount || 0).toLocaleString()}</td>
                         <td className="px-5 py-3"><StatusBadge status={b.payment_status} /></td>
                         <td className="px-5 py-3"><BookingStatusBadge status={b.booking_status} /></td>
-                        <td className="px-5 py-3 text-xs font-mono" style={{ color: '#555' }}>{b.payment_reference ? b.payment_reference.slice(-10) : '—'}</td>
+                        <td className="px-5 py-3 text-xs font-mono" style={{ color: '#555' }} title={b.payment_reference || ''}>{b.booking_reference || b.payment_reference || '—'}</td>
                         <td className="px-5 py-3" onClick={e => e.stopPropagation()}>
                           {isConfirmed ? (
                             <span className="inline-flex items-center gap-1 text-[10px] tracking-widest uppercase" style={{ color: '#4ade80' }}>
@@ -233,7 +233,8 @@ export default function AdminBookings() {
                                 ['Duration', `${b.nights_or_days} ${b.booking_type === 'stay' ? 'nights' : 'days'}`],
                                 ['Chauffeur', b.chauffeur ? 'Yes' : 'No'],
                                 ['Unit Price', `₦${(b.unit_price || 0).toLocaleString()}`],
-                                ['Full Ref', b.payment_reference || '—'],
+                                ['Booking Ref', b.booking_reference || '—'],
+                                ['Payment Ref', b.payment_reference || '—'],
                                 ['Payment Method', b.payment_method === 'bank_transfer' ? 'Bank Transfer' : b.payment_method === 'paystack' ? 'Paystack' : b.payment_method === 'call_to_book' ? 'Call to Book' : '—'],
                                 ['Transfer Status', b.transfer_status ? b.transfer_status.replaceAll('_', ' ') : '—'],
                                 ['Special Requests', b.special_requests || 'None'],

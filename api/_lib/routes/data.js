@@ -8,7 +8,7 @@ const toDb = data => Object.fromEntries(Object.entries(data || {}).map(([key, va
 const fromDb = row => row && Object.fromEntries(Object.entries(row).map(([key, value]) => [key === 'created_at' ? 'created_date' : key === 'updated_at' ? 'updated_date' : key === 'display_order' ? 'order' : key, value]));
 const clean = (data, allowed) => Object.fromEntries(Object.entries(toDb(data)).filter(([key]) => allowed.includes(key)));
 
-const BOOKING_STAFF_FIELDS = ['booking_status','payment_status','payment_method','payment_reference','start_date','end_date','guest_name','guest_email','guest_phone','guests_count','special_requests','assigned_staff_id','assigned_staff_name','assigned_staff_email','unit_price','total_amount','nights_or_days','transfer_status'];
+const BOOKING_STAFF_FIELDS = ['booking_status','payment_status','payment_method','booking_reference','payment_reference','start_date','end_date','guest_name','guest_email','guest_phone','guests_count','special_requests','assigned_staff_id','assigned_staff_name','assigned_staff_email','unit_price','total_amount','nights_or_days','transfer_status'];
 const CONTACT_FIELDS = ['name','email','phone','subject','message'];
 const REVIEW_FIELDS = ['guest_name','guest_title','headline','body','rating','avatar_url','service_type'];
 

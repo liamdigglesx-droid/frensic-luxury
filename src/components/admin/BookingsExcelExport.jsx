@@ -5,7 +5,7 @@ const columns = [
   ['Type', 'booking_type'], ['Room / Car', 'item_name'], ['Check-in / Pick-up', 'start_date'],
   ['Check-out / Return', 'end_date'], ['Guests', 'guests_count'], ['Duration', 'nights_or_days'],
   ['Unit Price', 'unit_price'], ['Total Amount', 'total_amount'], ['Booking Status', 'booking_status'],
-  ['Payment Status', 'payment_status'], ['Payment Method', 'payment_method'], ['Reference', 'payment_reference'],
+  ['Payment Status', 'payment_status'], ['Payment Method', 'payment_method'], ['Booking Reference', 'booking_reference'], ['Payment Reference', 'payment_reference'],
   ['Transfer Status', 'transfer_status'], ['Receipt URL', 'payment_receipt_url'], ['Booked On', 'created_date'],
 ];
 
