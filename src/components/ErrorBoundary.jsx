@@ -26,7 +26,7 @@ export default class ErrorBoundary extends Component {
             alignItems: 'center',
             justifyContent: 'center',
             padding: '2rem',
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: "'Manrope', ui-sans-serif, system-ui, sans-serif",
           }}
         >
           <div style={{ textAlign: 'center', maxWidth: 420 }}>

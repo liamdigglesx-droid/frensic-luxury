@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import PageHeader from '@/components/PageHeader';
 import { Phone, Mail, MapPin, Clock, Send, CheckCircle } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 
@@ -25,27 +26,19 @@ export default function Contact() {
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Hero */}
-      <section
-        className="relative h-64 md:h-80 flex items-end pb-12"
-        style={{
-          backgroundImage: 'url(https://images.unsplash.com/photo-1631049552240-59c37f38802b?w=1600)',
-          backgroundSize: 'cover', backgroundPosition: 'center',
-        }}
-      >
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
-        <div className="relative z-10 px-6 lg:px-16 w-full">
-          <div className="text-xs tracking-[0.35em] uppercase mb-2" style={{ color: '#C9A84C' }}>Home / Contact</div>
-          <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Contact</h1>
-        </div>
-      </section>
+      <PageHeader
+        eyebrow="Talk to us"
+        title="One number, answered by a person"
+        intro="Ask about dates, rates, airport pick-ups or anything else. If we cannot help, we will say so."
+        image="https://images.unsplash.com/photo-1631049552240-59c37f38802b?w=1600"
+      />
 
       {/* Main */}
       <section className="py-24 px-6 lg:px-16">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-16">
           {/* Left */}
           <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8 }}>
-            <div className="text-xs tracking-[0.35em] uppercase mb-4" style={{ color: '#C9A84C' }}>Let's Talk</div>
+            <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>Reach us</p>
             <h2 className="font-serif font-light mb-6" style={{ color: '#F9F9F9', fontSize: 'clamp(2rem, 4vw, 3.2rem)' }}>
               Don't hesitate to reach our team. We are ready to help
             </h2>

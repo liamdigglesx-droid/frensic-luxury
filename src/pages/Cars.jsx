@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import PageHeader from '@/components/PageHeader';
 import { Gauge, Zap, Users, Settings2, CheckCircle, Search, SlidersHorizontal, X } from 'lucide-react';
 import useCatalog from '@/hooks/useCatalog';
 import AvailabilityBadge from '@/components/AvailabilityBadge';
@@ -41,20 +42,12 @@ export default function Cars() {
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Page Hero */}
-      <section
-        className="relative h-64 md:h-80 flex items-end pb-12"
-        style={{
-          backgroundImage: 'url(https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png)',
-          backgroundSize: 'cover', backgroundPosition: 'center',
-        }}
-      >
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.2), rgba(5,5,5,0.85))' }} />
-        <div className="relative z-10 px-6 lg:px-16 w-full">
-          <div className="text-xs tracking-[0.35em] uppercase mb-2" style={{ color: '#C9A84C' }}>Home / Cars</div>
-          <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Cars</h1>
-        </div>
-      </section>
+      <PageHeader
+        eyebrow="Abuja · Cars"
+        title="A small fleet, each with a driver"
+        intro="Serviced, insured, and priced per day including fuel and a chauffeur. Choose the car, not a package."
+        image="https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png"
+      />
 
       {catalogError && <p role="alert" className="px-6 pt-6 text-sm text-destructive">{catalogError}</p>}
       {/* Search & Filters */}
@@ -261,7 +254,7 @@ export default function Cars() {
         >
           <div className="absolute inset-0" style={{ background: 'rgba(5,5,5,0.82)' }} />
           <div className="relative z-10 max-w-lg">
-            <div className="text-xs tracking-[0.35em] uppercase mb-4" style={{ color: '#C9A84C' }}>Extend The Journey</div>
+            <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>Beyond a day</p>
             <h2 className="font-serif text-3xl md:text-4xl font-light mb-4" style={{ color: '#F9F9F9' }}>Extend The Journey and Keep the Experience</h2>
             <p className="text-sm leading-relaxed mb-8" style={{ color: '#aaaaaa' }}>
               Why settle when the road still has more to offer? Whether it's one more day or an entire week, your perfect ride is ready.

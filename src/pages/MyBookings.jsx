@@ -97,7 +97,6 @@ export default function MyBookings() {
       <section className="relative h-64 flex items-end pb-12" style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1600)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
         <div className="relative z-10 px-6 lg:px-16 w-full">
-          <div className="text-xs tracking-[0.35em] uppercase mb-2" style={{ color: '#C9A84C' }}>Home / My Bookings</div>
           <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>My Bookings</h1>
         </div>
       </section>

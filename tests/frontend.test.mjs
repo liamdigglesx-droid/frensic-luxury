@@ -181,6 +181,90 @@ test('booking lookup uses the reference and email, and preserves the OTP helpers
   window.__unmount(); window.close();
 });
 
+test('one type system is used everywhere, with no leftover families', async () => {
+  const fs = await import('node:fs/promises');
+  const css = await fs.readFile('src/index.css', 'utf8');
+  // Exactly two families are loaded: the display serif and the body sans.
+  const loaded = [...css.matchAll(/family=([A-Za-z+]+):/g)].map(match => match[1].replaceAll('+', ' '));
+  assert.deepEqual(loaded.sort(), ['Fraunces', 'Manrope']);
+  assert.match(css, /--font-heading: 'Fraunces'/);
+  assert.match(css, /--font-body: 'Manrope'/);
+  // The old override forced every caption to 14px, which is what made the
+  // layouts look auto-generated. Type now keeps its intended scale.
+  assert.equal(/font-size: 14px !important/.test(css), false);
+
+  const tailwind = await fs.readFile('tailwind.config.js', 'utf8');
+  assert.equal(/Cormorant|'Inter'/.test(tailwind), false, 'tailwind must not fall back to the previous families');
+
+  // Nothing may reach for a platform font directly.
+  const walk = async dir => {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) files.push(...await walk(path));
+      else if (/\.(jsx?|css)$/.test(entry.name)) files.push(path);
+    }
+    return files;
+  };
+  const sources = await walk('src');
+  const offenders = [];
+  for (const file of sources) {
+    const text = await fs.readFile(file, 'utf8');
+    if (/Cormorant|'Inter,|fontFamily: 'Inter/.test(text)) offenders.push(file);
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test('every public page shares one masthead component', async () => {
+  const fs = await import('node:fs/promises');
+  for (const page of ['Rooms', 'Cars', 'Reviews', 'Contact', 'About']) {
+    const source = await fs.readFile(`src/pages/${page}.jsx`, 'utf8');
+    assert.match(source, /PageHeader|font-serif font-light/, `${page} uses the shared type scale`);
+    // The duplicated "Home / X" breadcrumb styled as a hero is gone.
+    assert.equal(/Home \/ [A-Z]/.test(source), false, `${page} has no invented breadcrumb`);
+  }
+});
+
+test('the 3D layers tilt towards the pointer and reset when it leaves', async () => {
+  const source = `import React from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { useTilt } from './src/lib/threeD.js';
+    function Probe() {
+      const tilt = useTilt({ max: 8, scale: 1.02 });
+      return React.createElement('div', { ...tilt, id: 'card', style: { width: 200, height: 100 } }, 'card');
+    }
+    const root = createRoot(document.getElementById('root'));
+    root.render(React.createElement(Probe));
+    globalThis.__unmount = () => root.unmount();`;
+  const { window } = dom([]);
+  window.eval(await bundle(null, [], source));
+  await wait(120);
+  const card = window.document.querySelector('#card');
+  assert.ok(card, 'the card renders');
+  // jsdom has no layout, so give the element a real box to measure.
+  card.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0 });
+
+  card.dispatchEvent(new window.MouseEvent('pointermove', { clientX: 200, clientY: 0, bubbles: true }));
+  await wait(20);
+  const tiltY = card.style.getPropertyValue('--tilt-y');
+  const tiltX = card.style.getPropertyValue('--tilt-x');
+  assert.notEqual(tiltY, '', 'pointer movement sets a Y rotation');
+  assert.ok(parseFloat(tiltY) > 0, 'moving right tilts towards the pointer');
+  assert.ok(parseFloat(tiltX) > 0, 'moving up tilts the top towards the viewer');
+  assert.equal(card.style.getPropertyValue('--glare'), '1');
+
+  // jsdom has no PointerEvent, and React routes enter/leave through its own
+  // synthetic plugin, so the reset is exercised through the blur path the hook
+  // wires to the same handler.
+  card.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true }));
+  await wait(20);
+  assert.equal(card.style.getPropertyValue('--tilt-y'), '0deg');
+  assert.equal(card.style.getPropertyValue('--tilt-x'), '0deg');
+  assert.equal(card.style.getPropertyValue('--lift'), '1');
+  window.close();
+});
+
 test('the home page opens on the welcome gate, types the greeting, and offers a location', async () => {
   // The gate must not wait for the catalog request or for the router: a guest
   // who lands on the site sees the invitation immediately.
