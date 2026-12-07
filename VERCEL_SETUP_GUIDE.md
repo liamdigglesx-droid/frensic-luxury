@@ -97,12 +97,20 @@ Use the same values for the Supabase SMTP form and for the `SMTP_*` server varia
 
 The My Bookings form accepts 6–10 digits, so the shared project's current eight-digit OTP length is supported. You may keep that length or choose six digits in the dashboard; no length change is required for the form. Include `{{ .Token }}` in both the **Magic Link** and **Confirm signup** templates. A first-time lookup with email confirmation enabled can send the Confirm signup template, so updating only Magic Link is insufficient.
 
-Branded templates that include the site logo and the verification code are prepared in this repository:
+Branded templates that include the site logo and the verification code are prepared in this repository. Paste each file's full contents into the matching Supabase template:
 
-- `supabase/email-templates/magic-link.html` → paste into **Authentication → Emails → Magic Link**.
-- `supabase/email-templates/confirm-signup.html` → paste into **Authentication → Emails → Confirm signup**.
+| File | Supabase template | Default subject |
+| --- | --- | --- |
+| `supabase/email-templates/magic-link.html` | Magic Link | `Your Frensic Luxury verification code` |
+| `supabase/email-templates/confirm-signup.html` | Confirm signup | `Confirm your Frensic Luxury email` |
+| `supabase/email-templates/reset-password.html` | Reset password | `Reset your Frensic Luxury password` |
+| `supabase/email-templates/reauthentication.html` | Reauthentication | `{{ .Token }} is your verification code` |
+| `supabase/email-templates/change-email.html` | Change email address | `Confirm your new Frensic Luxury email` |
+| `supabase/email-templates/invite.html` | Invite | `You've been invited to Frensic Luxury` |
 
-Paste the full file contents into each template. The logo uses the same public asset as the website navbar/footer; some email clients may require the recipient to allow images. Keep the existing confirmation link behavior by using the prepared `{{ .ConfirmationURL }}` button.
+The logo uses the same public asset as the website navbar/footer; some email clients may require the recipient to allow images. Every template keeps the `{{ .ConfirmationURL }}` button, and the five token-bearing templates print `{{ .Token }}` so the guest can type a code instead of following a link.
+
+Guest lookup is an OTP sign-in: `supabase.auth.signInWithOtp` sends **Magic Link** to a confirmed address and **Confirm signup** to a first-time address. `verifyGuestOtp` in `src/lib/authValidation.js` therefore tries `type: 'email'` and falls back to `type: 'signup'` only on rejection, so a code from either template is accepted.
 
 These SMTP/template/OTP settings are shared by the connected Supabase project. Coordinate changes with the production owner before applying them; they are not Preview-scoped.
 

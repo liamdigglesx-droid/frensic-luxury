@@ -203,3 +203,48 @@ test('car rental call dialog shows the booking number, thank-you message, and re
   assert.deepEqual(errors, []);
   window.__unmount(); window.close();
 });
+
+test('guest OTP verification falls back from magic link to signup type on rejection only', async () => {
+  const { verifyGuestOtp } = await import('../src/lib/authValidation.js');
+  const calls = [];
+  const accepting = type => ({
+    auth: {
+      async verifyOtp({ email, token, type: requested }) {
+        calls.push(requested);
+        return requested === type
+          ? { data: { session: { access_token: 'token' } }, error: null }
+          : { data: {}, error: new Error('Token has expired or is invalid') };
+      },
+    },
+  });
+  calls.length = 0;
+  const primary = await verifyGuestOtp(accepting('email'), { email: 'guest@example.com', code: '12345678' });
+  assert.equal(primary.type, 'email');
+  assert.deepEqual(calls, ['email']);
+  calls.length = 0;
+  const fallback = await verifyGuestOtp(accepting('signup'), { email: 'guest@example.com', code: '12345678' });
+  assert.equal(fallback.type, 'signup');
+  assert.deepEqual(calls, ['email', 'signup']);
+  calls.length = 0;
+  await assert.rejects(
+    () => verifyGuestOtp(accepting('magiclink'), { email: 'guest@example.com', code: '12345678' }),
+    /expired or is invalid/,
+  );
+  assert.deepEqual(calls, ['email', 'signup']);
+});
+
+test('Supabase email templates carry the verification code, logo, and link', async () => {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const tokenTemplates = ['magic-link.html', 'confirm-signup.html', 'reset-password.html', 'reauthentication.html', 'change-email.html'];
+  for (const name of tokenTemplates) {
+    const html = await fs.readFile(path.join(process.cwd(), 'supabase/email-templates', name), 'utf8');
+    assert.match(html, /\{\{ \.Token \}\}/, `${name} must render the code`);
+    assert.match(html, /602d336b8_Untitleddesign1\.png/, `${name} must carry the site logo`);
+    assert.doesNotMatch(html, /<script/i, `${name} must not contain scripts`);
+  }
+  for (const name of ['magic-link.html', 'confirm-signup.html', 'reset-password.html', 'change-email.html', 'invite.html']) {
+    const html = await fs.readFile(path.join(process.cwd(), 'supabase/email-templates', name), 'utf8');
+    assert.match(html, /href="\{\{ \.ConfirmationURL \}\}"/, `${name} must keep the confirmation link`);
+  }
+});
