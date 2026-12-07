@@ -4,6 +4,7 @@ import bookingStats from './_lib/routes/bookingStats.js';
 import checkAvailability from './_lib/routes/checkAvailability.js';
 import createBooking from './_lib/routes/createBooking.js';
 import data from './_lib/routes/data.js';
+import lookupBooking from './_lib/routes/lookupBooking.js';
 import manageStaff from './_lib/routes/manageStaff.js';
 import paystackWebhook from './_lib/routes/paystackWebhook.js';
 import prepareReceiptUpload from './_lib/routes/prepareReceiptUpload.js';
@@ -21,6 +22,7 @@ const routes = Object.freeze({
   checkAvailability,
   createBooking,
   data,
+  lookupBooking,
   manageStaff,
   paystackWebhook,
   prepareReceiptUpload,

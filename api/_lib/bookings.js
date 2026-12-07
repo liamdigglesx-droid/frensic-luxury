@@ -8,6 +8,12 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const HOLD_MINUTES = 20;
 export const CHAUFFEUR_FEE_PER_DAY = 30000;
 
+// Guest-facing lookup code. Random, so it cannot be derived from the booking,
+// and short enough for staff to read out over the phone.
+export function generateBookingReference() {
+  return `FL-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+}
+
 export function businessToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date());
 }
@@ -108,6 +114,9 @@ export async function createBookingRecord(client, body) {
     payment_status: 'pending',
     payment_method: input.paymentMethod,
     payment_reference: input.paymentMethod === 'paystack' ? `FRENSIC_${crypto.randomUUID().replaceAll('-', '').toUpperCase()}` : null,
+    // Payments and the lookup reference are different things: a call-to-book
+    // car has no payment_reference but every booking is still retrievable.
+    booking_reference: generateBookingReference(),
     transfer_status: input.paymentMethod === 'bank_transfer' ? 'awaiting_payment' : null,
     // Call-to-book requests are confirmed manually by staff, so they do not create a short checkout hold.
     hold_expires_at: input.paymentMethod === 'call_to_book' ? null : new Date(Date.now() + HOLD_MINUTES * 60000).toISOString(),
