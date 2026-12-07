@@ -8,6 +8,7 @@ import useCatalog from '@/hooks/useCatalog';
 import WelcomeGate from '@/components/WelcomeGate';
 import HeroScene from '@/components/three/HeroScene';
 import LayeredImage from '@/components/three/LayeredImage';
+import { ImageMarquee, PhotoWall } from '@/components/three/PhotoWall';
 import { chosenLocation, subscribeToLocation } from '@/lib/locations';
 import { useTilt } from '@/lib/threeD';
 
@@ -16,6 +17,28 @@ const HERO_PANELS = [
   { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png', label: 'suite' },
   { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/90c5b7cf8_generated_9081af89.png', label: 'apartment' },
   { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ad6539448_generated_e8ef4aa2.png', label: 'car' },
+];
+
+// The photographs we actually have, used three ways: the strip that keeps the
+// page alive between sections, the wall that moves under the scroll, and the
+// frames beside the fleet list. Alt text describes the room, not the marketing.
+const GALLERY = [
+  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png', alt: 'The sitting room of the Royal Haven apartment', caption: 'Royal Haven' },
+  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/90c5b7cf8_generated_9081af89.png', alt: 'Bedroom of the Majestic Deluxe apartment', caption: 'Majestic Deluxe' },
+  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ad6539448_generated_e8ef4aa2.png', alt: 'A chauffeur-driven car from the Frensic fleet', caption: 'Chauffeur' },
+  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png', alt: 'The Frensic fleet parked outside the apartments', caption: 'The fleet' },
+  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/d7450e02f_generated_21bb45e6.png', alt: 'Interior of the Luxe Manor apartment', caption: 'Luxe Manor' },
+  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/8930a48a6_generated_66061811.png', alt: 'A car from the fleet ready for collection', caption: 'Collection' },
+  { src: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=1200', alt: 'A furnished living room, lamps lit in the evening', caption: 'Evenings in' },
+  { src: 'https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?w=1200', alt: 'A bedroom made up with fresh linen', caption: 'Turned down' },
+];
+
+// The wall runs in four columns; each column travels at its own rate.
+const WALL = [
+  [GALLERY[0], GALLERY[7]],
+  [GALLERY[1], GALLERY[2]],
+  [GALLERY[5], GALLERY[4]],
+  [GALLERY[3], GALLERY[6]],
 ];
 
 export default function Home() {
@@ -170,6 +193,12 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
         </div>
       </section>
 
+      {/* The strip. It runs edge to edge, paused on hover, and it is the one
+          part of the page that keeps moving while you read the rest. */}
+      <section aria-label="Photographs of the apartments and the fleet" className="pb-24">
+        <ImageMarquee images={[...GALLERY.slice(0, 4), ...GALLERY.slice(4, 6)]} seconds={52} />
+      </section>
+
       {/* Who we are. The photograph is layered the same way as the apartment
           cards so the page feels like one construction, not a template. */}
       <section className="mx-6 mb-24 lg:mx-16">
@@ -208,6 +237,43 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
               onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
             >
               More about us <ArrowRight size={14} />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* The wall. Four columns, each travelling at a different rate as the
+          section passes, each frame tilting towards the pointer. */}
+      <section className="px-6 pb-24 lg:px-16" aria-labelledby="gallery-heading">
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+            <div>
+              <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>The Place</p>
+              <h2 id="gallery-heading" className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.8rem, 3.4vw, 2.8rem)' }}>
+                What it looks like when you arrive
+              </h2>
+            </div>
+            <p className="max-w-sm text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
+              The apartments as they are handed over: made up, serviced, and ready. Nothing here is a render.
+            </p>
+          </div>
+          <PhotoWall columns={WALL} />
+          <div className="mt-10 flex flex-wrap items-center gap-4">
+            <Link
+              to="/rooms"
+              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
+              style={{ border: '1px solid rgba(255,255,255,0.14)', color: '#F9F9F9' }}
+              onMouseEnter={e => { e.currentTarget.style.borderColor = '#C9A84C'; e.currentTarget.style.color = '#C9A84C'; }}
+              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.14)'; e.currentTarget.style.color = '#F9F9F9'; }}
+            >
+              See the apartments <ArrowRight size={14} />
+            </Link>
+            <Link
+              to="/cars"
+              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
+              style={{ color: '#C9A84C' }}
+            >
+              And the cars <ArrowRight size={14} />
             </Link>
           </div>
         </div>

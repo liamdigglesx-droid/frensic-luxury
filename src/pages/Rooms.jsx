@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import PageHeader from '@/components/PageHeader';
+import LayeredImage from '@/components/three/LayeredImage';
 import { Users, Maximize2, BedDouble, Star, Search, SlidersHorizontal, X, ArrowRight } from 'lucide-react';
 import useCatalog from '@/hooks/useCatalog';
 import AvailabilityBadge from '@/components/AvailabilityBadge';
@@ -174,24 +175,32 @@ export default function Rooms() {
                   className={`grid grid-cols-1 lg:grid-cols-2 gap-0 items-stretch ${i % 2 === 1 ? 'lg:flex-row-reverse' : ''}`}
                   style={i % 2 === 1 ? { direction: 'rtl' } : {}}
                 >
-                  <div style={i % 2 === 1 ? { direction: 'ltr' } : {}} className="relative overflow-hidden min-h-[400px]">
-                    <img
+                  {/* The photograph is a layered object here too: it tilts
+                      towards the pointer with the gold edge in front, and the
+                      label and availability badge sit forward on their own
+                      planes instead of being pasted onto a flat image. */}
+                  <div style={i % 2 === 1 ? { direction: 'ltr' } : {}} className="relative min-h-[340px] sm:min-h-[400px]">
+                    <LayeredImage
                       src={room.image_url}
-                      alt={room.name}
-                      className="w-full h-full object-cover absolute inset-0 hover:scale-105 transition-transform duration-1000"
+                      alt={`${room.name} interior`}
+                      aspect="h-full min-h-[340px] sm:min-h-[400px]"
+                      className="h-full"
+                      depth={30}
+                      caption={
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                          <span className="eyebrow px-3 py-1.5" style={{ backgroundColor: '#C9A84C', color: '#050505' }}>
+                            {room.tagline}
+                          </span>
+                          <AvailabilityBadge itemId={room.id} bookingType="stay" />
+                        </div>
+                      }
                     />
-                    <div className="absolute top-6 left-6 px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}>
-                      {room.tagline}
-                    </div>
-                    <div className="absolute bottom-6 left-6">
-                      <AvailabilityBadge itemId={room.id} bookingType="stay" />
-                    </div>
                   </div>
                   <div
                     className="flex flex-col justify-center p-10 lg:p-16"
                     style={{ backgroundColor: '#080808', direction: 'ltr' }}
                   >
-                    <h3 className="font-serif text-3xl mb-3" style={{ color: '#F9F9F9' }}>{room.name}</h3>
+                    <h3 className="mb-3 font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.5rem, 2.6vw, 2rem)' }}>{room.name}</h3>
                     <p className="text-sm leading-relaxed mb-8" style={{ color: '#aaaaaa' }}>{room.description}</p>
 
                     <div className="grid grid-cols-2 gap-4 mb-8">
@@ -204,7 +213,7 @@ export default function Rooms() {
                         <div key={label} className="flex items-center gap-3 py-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                           <Icon size={14} style={{ color: '#C9A84C' }} />
                           <div>
-                            <div className="text-[10px] tracking-widest uppercase" style={{ color: '#aaaaaa' }}>{label}</div>
+                            <div className="eyebrow" style={{ color: '#8a8a8a' }}>{label}</div>
                             <div className="text-sm font-medium" style={{ color: '#F9F9F9' }}>{value}</div>
                           </div>
                         </div>
@@ -212,7 +221,7 @@ export default function Rooms() {
                     </div>
 
                     <div className="mb-8">
-                      <div className="text-[10px] tracking-[0.2em] uppercase mb-4" style={{ color: '#aaaaaa' }}>Amenities</div>
+                      <div className="eyebrow mb-4" style={{ color: '#8a8a8a' }}>Amenities</div>
                       <div className="flex flex-wrap gap-2">
                         {room.amenities.map(a => (
                           <span key={a} className="px-3 py-1 text-xs" style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#888888' }}>{a}</span>

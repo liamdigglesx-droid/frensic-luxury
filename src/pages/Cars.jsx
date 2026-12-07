@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import PageHeader from '@/components/PageHeader';
+import { ImageMarquee } from '@/components/three/PhotoWall';
+import LayeredImage from '@/components/three/LayeredImage';
 import { Gauge, Zap, Users, Settings2, CheckCircle, Search, SlidersHorizontal, X } from 'lucide-react';
 import useCatalog from '@/hooks/useCatalog';
 import AvailabilityBadge from '@/components/AvailabilityBadge';
@@ -168,24 +170,28 @@ export default function Cars() {
                   className="grid grid-cols-1 lg:grid-cols-2 gap-0 items-stretch"
                   style={i % 2 === 1 ? { direction: 'rtl' } : {}}
                 >
-                  <div style={{ direction: 'ltr' }} className="relative overflow-hidden min-h-[420px]">
-                    <img
+                  <div style={{ direction: 'ltr' }} className="relative min-h-[340px] sm:min-h-[420px]">
+                    <LayeredImage
                       src={car.image_url}
                       alt={car.name}
-                      className="w-full h-full object-cover absolute inset-0 hover:scale-105 transition-transform duration-1000"
+                      aspect="h-full min-h-[340px] sm:min-h-[420px]"
+                      className="h-full"
+                      depth={30}
+                      caption={
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                          <span className="eyebrow px-3 py-1.5" style={{ backgroundColor: '#C9A84C', color: '#050505' }}>
+                            {car.style}
+                          </span>
+                          <AvailabilityBadge itemId={car.id} bookingType="drive" />
+                        </div>
+                      }
                     />
-                    <div className="absolute top-6 left-6 px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase" style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}>
-                      {car.style}
-                    </div>
-                    <div className="absolute bottom-6 left-6">
-                      <AvailabilityBadge itemId={car.id} bookingType="drive" />
-                    </div>
                   </div>
                   <div
                     className="flex flex-col justify-center p-10 lg:p-16"
                     style={{ backgroundColor: '#080808', direction: 'ltr' }}
                   >
-                    <h3 className="font-serif text-3xl mb-3" style={{ color: '#F9F9F9' }}>{car.name}</h3>
+                    <h3 className="mb-3 font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.5rem, 2.6vw, 2rem)' }}>{car.name}</h3>
                     <p className="text-sm leading-relaxed mb-8" style={{ color: '#aaaaaa' }}>{car.description}</p>
 
                     <div className="grid grid-cols-2 gap-4 mb-8">
@@ -198,7 +204,7 @@ export default function Cars() {
                         <div key={label} className="flex items-center gap-3 py-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
                           <Icon size={14} style={{ color: '#C9A84C' }} />
                           <div>
-                            <div className="text-[10px] tracking-widest uppercase" style={{ color: '#aaaaaa' }}>{label}</div>
+                            <div className="eyebrow" style={{ color: '#8a8a8a' }}>{label}</div>
                             <div className="text-sm font-medium" style={{ color: '#F9F9F9' }}>{value}</div>
                           </div>
                         </div>
@@ -206,7 +212,7 @@ export default function Cars() {
                     </div>
 
                     <div className="mb-8">
-                      <div className="text-[10px] tracking-[0.2em] uppercase mb-4" style={{ color: '#aaaaaa' }}>Features</div>
+                      <div className="eyebrow mb-4" style={{ color: '#8a8a8a' }}>Features</div>
                       <div className="space-y-2">
                         {car.features.map(f => (
                           <div key={f} className="flex items-center gap-2 text-sm" style={{ color: '#aaaaaa' }}>
@@ -243,6 +249,15 @@ export default function Cars() {
         </div>
       </section>
 
+      {/* The fleet, in motion, before the closing panel. */}
+      <section aria-label="Photographs of the fleet" className="pb-20">
+        <ImageMarquee
+          images={CARS.slice(0, 6).map(car => ({ src: car.image_url, alt: car.name, caption: car.name }))}
+          seconds={56}
+          reversed
+        />
+      </section>
+
       {/* Promo Banner */}
       <section className="mx-6 lg:mx-16 mb-20">
         <div
@@ -255,7 +270,7 @@ export default function Cars() {
           <div className="absolute inset-0" style={{ background: 'rgba(5,5,5,0.82)' }} />
           <div className="relative z-10 max-w-lg">
             <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>Beyond a day</p>
-            <h2 className="font-serif text-3xl md:text-4xl font-light mb-4" style={{ color: '#F9F9F9' }}>Extend The Journey and Keep the Experience</h2>
+            <h2 className="mb-4 font-serif text-3xl font-light md:text-4xl" style={{ color: '#F9F9F9' }}>Hire for the week, not the afternoon</h2>
             <p className="text-sm leading-relaxed mb-8" style={{ color: '#aaaaaa' }}>
               Why settle when the road still has more to offer? Whether it's one more day or an entire week, your perfect ride is ready.
             </p>

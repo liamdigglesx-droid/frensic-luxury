@@ -265,6 +265,37 @@ test('the 3D layers tilt towards the pointer and reset when it leaves', async ()
   window.close();
 });
 
+test('the home page is illustrated with moving photographs, not a static grid', async () => {
+  const fs = await import('node:fs/promises');
+  const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
+  assert.match(home, /import \{ ImageMarquee, PhotoWall \} from '@\/components\/three\/PhotoWall'/, 'the gallery components are used');
+  assert.match(home, /<ImageMarquee images=\{/, 'a photograph strip runs across the page');
+  assert.match(home, /<PhotoWall columns=\{WALL\} \/>/, 'the photograph wall is rendered');
+  // Every plate needs real alternative text: a wall of empty alts is how stock
+  // galleries read as decoration rather than as the place itself.
+  const gallery = home.slice(home.indexOf('const GALLERY'), home.indexOf('const WALL'));
+  const alts = [...gallery.matchAll(/alt: '([^']*)'/g)].map(match => match[1]);
+  assert.ok(alts.length >= 8, `expected at least 8 photographs, found ${alts.length}`);
+  assert.deepEqual(alts.filter(alt => alt.trim().length < 12), [], 'every photograph has a real description');
+
+  const component = await fs.readFile('src/components/three/PhotoWall.jsx', 'utf8');
+  // The strip repeats its own row, and the copy must not be announced twice.
+  assert.match(component, /const row = \[\.\.\.images, \.\.\.images\]/);
+  assert.match(component, /aria-hidden=\{index >= images.length/, 'the duplicated half is hidden from screen readers');
+  // It stops while the pointer is over it: a photograph should not walk away
+  // from someone looking at it.
+  assert.match(component, /group-hover:\[animation-play-state:paused\]/);
+  // And it is not a marquee at all for a reduced-motion visitor.
+  assert.match(component, /useReducedMotion\(\)/);
+  assert.match(component, /reduced \? \(/, 'reduced motion gets a static row');
+
+  const css = await fs.readFile('src/index.css', 'utf8');
+  assert.match(css, /@keyframes frensicMarquee/);
+  assert.match(css, /to \{ transform: translate3d\(-50%, 0, 0\); \}/, 'the strip slides by exactly half its width');
+  // Freezing durations alone would park the strip mid-slide.
+  assert.match(css, /animation-name: none !important;/);
+});
+
 test('the phone layout keeps the hero clear of the fixed navbar and the booking bar on screen', async () => {
   const fs = await import('node:fs/promises');
   const hero = await fs.readFile('src/components/three/HeroScene.jsx', 'utf8');
