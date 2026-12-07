@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { MapPin } from 'lucide-react';
+import { chosenLocation, clearLocation, subscribeToLocation } from '@/lib/locations';
 
 const links = [
   { label: 'Home', path: '/' },
@@ -17,6 +19,11 @@ export default function Navbar() {
   const location = useLocation();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [site, setSite] = useState(() => chosenLocation());
+
+  // Choosing a location on the welcome screen is reversible: the badge in the
+  // navbar sends the visitor back to the choice without clearing their data.
+  useEffect(() => subscribeToLocation(() => setSite(chosenLocation())), []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -46,6 +53,20 @@ export default function Navbar() {
               style={{ filter: 'contrast(1.15) saturate(1.1) drop-shadow(0 0 10px rgba(201,168,76,0.35))' }}
             />
           </Link>
+
+          {/* Location badge: a quiet reminder of which location is chosen, and
+              the way back to the welcome screen. */}
+          {site && (
+            <button
+              type="button"
+              onClick={() => { clearLocation(); if (location.pathname !== '/') { window.location.href = '/'; } }}
+              className="hidden md:flex items-center gap-2 px-3 py-2 text-[10px] tracking-[0.25em] uppercase transition-colors"
+              style={{ border: '1px solid rgba(201,168,76,0.35)', color: '#C9A84C', backgroundColor: 'rgba(201,168,76,0.06)' }}
+              title="Change location"
+            >
+              <MapPin size={12} /> {site.name}
+            </button>
+          )}
 
           {/* Desktop Links */}
           <div className="hidden lg:flex items-center gap-8">
@@ -107,6 +128,16 @@ export default function Navbar() {
                   {label}
                 </Link>
               ))}
+              {site && (
+                <button
+                  type="button"
+                  onClick={() => { clearLocation(); window.location.href = '/'; }}
+                  className="flex items-center gap-2 text-[11px] tracking-[0.25em] uppercase"
+                  style={{ color: '#888' }}
+                >
+                  <MapPin size={12} /> {site.name} — change
+                </button>
+              )}
               <Link
                 to="/book"
                 className="mt-4 px-10 h-14 flex items-center text-sm tracking-[0.2em] uppercase font-medium"

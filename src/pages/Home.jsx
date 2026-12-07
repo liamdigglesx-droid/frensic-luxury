@@ -1,15 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Star, Plus, Minus } from 'lucide-react';
 import BookingEngine from '@/components/BookingEngine';
 import { TESTIMONIALS, FAQS } from '@/lib/constants';
 import useCatalog from '@/hooks/useCatalog';
+import WelcomeGate from '@/components/WelcomeGate';
+import { chosenLocation, subscribeToLocation } from '@/lib/locations';
 
 export default function Home() {
   const { rooms: ROOMS } = useCatalog();
   const [activeFaq, setActiveFaq] = useState(null);
+  // The welcome screen stands between a first-time visitor and the site: the
+  // only things on it are the invitation and the location choice.
+  const [location, setLocation] = useState(() => chosenLocation());
+  const [gateOpen, setGateOpen] = useState(() => !chosenLocation());
 
+  useEffect(() => {
+    const sync = () => {
+      const current = chosenLocation();
+      setLocation(current);
+      setGateOpen(!current);
+    };
+    return subscribeToLocation(sync);
+  }, []);
+
+  return (
+    <>
+      {gateOpen && <WelcomeGate onChoose={chosen => { setLocation(chosen); setGateOpen(false); }} />}
+      {location && <span className="sr-only" data-testid="selected-location">Viewing {location.name}</span>}
+      <HomePage rooms={ROOMS} activeFaq={activeFaq} setActiveFaq={setActiveFaq} />
+    </>
+  );
+}
+
+function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
   return (
     <div style={{ backgroundColor: '#050505' }}>
 

@@ -2,6 +2,7 @@ import { getAdminClient, getActor, getVerifiedUser, hasBookingAccess, publicBook
 import { ApiError, requireMethod, sendError } from '../http.js';
 import { enforceRateLimit } from '../rateLimit.js';
 import { createBookingRecord } from '../bookings.js';
+import { auditRequest, redactChanges } from '../audit.js';
 
 const tables = { Booking: 'bookings', ContactMessage: 'contact_messages', Room: 'rooms', Car: 'cars', Review: 'reviews', User: 'profiles' };
 const toDb = data => Object.fromEntries(Object.entries(data || {}).map(([key, value]) => [key === 'created_date' ? 'created_at' : key === 'updated_date' ? 'updated_at' : key === 'order' ? 'display_order' : key, value]));
@@ -134,6 +135,14 @@ export default async function handler(req, res) {
         if (['23505', '23P01'].includes(result.error.code)) throw new ApiError(409, 'Those dates conflict with another reservation.', 'dates_unavailable');
         throw new ApiError(503, 'Record could not be updated.');
       }
+      await auditRequest(req, {
+        actor,
+        action: 'update',
+        entity,
+        entityId: id,
+        summary: summariseUpdate(entity, result.data),
+        changes: redactChanges(changes),
+      });
       return res.json(fromDb(publicBooking(result.data)));
     }
 
@@ -141,8 +150,23 @@ export default async function handler(req, res) {
       if (!actor.isAdmin) throw new ApiError(403, 'Administrator access required.', 'forbidden');
       const result = await client.from(table).delete().eq('id', id);
       if (result.error) throw new ApiError(503, 'Record could not be deleted.');
+      await auditRequest(req, { actor, action: 'delete', entity, entityId: id, summary: `Deleted ${entity}` });
       return res.json({ success: true });
     }
     throw new ApiError(400, 'Unknown action.');
   } catch (error) { return sendError(res, error); }
+}
+
+
+// One readable line per audit entry, so the log does not require decoding JSON
+// to answer "who changed what".
+function summariseUpdate(entity, row) {
+  if (entity === 'Booking') {
+    const parts = [row?.guest_name || row?.guest_email || 'booking'];
+    if (row?.payment_status) parts.push(`payment ${row.payment_status}`);
+    if (row?.booking_status) parts.push(row.booking_status.replaceAll('_', ' '));
+    return `${entity}: ${parts.join(' · ')}`.slice(0, 300);
+  }
+  if (entity === 'Review') return `Review ${row?.status || 'updated'}`;
+  return `${entity} updated`;
 }

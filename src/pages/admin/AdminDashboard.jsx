@@ -8,8 +8,9 @@ import {
 } from 'recharts';
 import {
   CalendarCheck, TrendingUp, DollarSign,
-  Car, Building2, ChevronRight
+  Car, Building2, ChevronRight, Eye, ScrollText, ArrowUpRight, ShieldCheck,
 } from 'lucide-react';
+import { adminAnalytics } from '@/lib/adminInsights';
 
 const GOLD = '#C9A84C';
 const CARD_BG = { backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' };
@@ -40,6 +41,16 @@ export default function AdminDashboard() {
   const [messages, setMessages] = useState([]);
   const [stats, setStats] = useState({ totalRevenue: 0, paidCount: 0, pendingCount: 0, stayCount: 0, driveCount: 0, monthly: [] });
   const [loading, setLoading] = useState(true);
+  const [insights, setInsights] = useState(null);
+  const [insightsError, setInsightsError] = useState('');
+
+  // Visits and the audit trail live behind the admin token; a failure here must
+  // not take the whole dashboard down, so it is reported separately.
+  useEffect(() => {
+    adminAnalytics.summary(7)
+      .then(setInsights)
+      .catch(() => setInsightsError('Visitor analytics and the audit trail are unavailable right now.'));
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -99,6 +110,67 @@ export default function AdminDashboard() {
         <StatCard icon={Building2} label="Apartment Stays" value={stats.stayCount} sub="confirmed stays" />
         <StatCard icon={Car} label="Car Rentals" value={stats.driveCount} sub="confirmed rentals" />
       </div>
+
+      {/* The last seven days, and what staff have been doing, at a glance. */}
+      {insightsError ? (
+        <div className="p-4 text-xs" style={{ ...CARD_BG, color: '#ff8f8f' }}>{insightsError}</div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Link to="/dashboard/admin/analytics" className="p-5 flex items-center justify-between group" style={CARD_BG}>
+            <div className="flex items-center gap-4">
+              <span className="w-10 h-10 flex items-center justify-center" style={{ backgroundColor: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.25)' }}><Eye size={16} style={{ color: GOLD }} /></span>
+              <div>
+                <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: '#888' }}>Visitors · 7 days</div>
+                <div className="font-serif text-2xl" style={{ color: '#F9F9F9' }}>{insights ? Number(insights.analytics?.visitors || 0).toLocaleString() : '—'}</div>
+              </div>
+            </div>
+            <ArrowUpRight size={15} style={{ color: '#666' }} className="group-hover:-translate-y-0.5 transition-transform" />
+          </Link>
+          <Link to="/dashboard/admin/analytics" className="p-5 flex items-center justify-between group" style={CARD_BG}>
+            <div className="flex items-center gap-4">
+              <span className="w-10 h-10 flex items-center justify-center" style={{ backgroundColor: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.25)' }}><TrendingUp size={16} style={{ color: GOLD }} /></span>
+              <div>
+                <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: '#888' }}>Page views · 7 days</div>
+                <div className="font-serif text-2xl" style={{ color: '#F9F9F9' }}>{insights ? Number(insights.analytics?.views || 0).toLocaleString() : '—'}</div>
+              </div>
+            </div>
+            <ArrowUpRight size={15} style={{ color: '#666' }} className="group-hover:-translate-y-0.5 transition-transform" />
+          </Link>
+          <Link to="/dashboard/admin/audit" className="p-5 flex items-center justify-between group" style={CARD_BG}>
+            <div className="flex items-center gap-4">
+              <span className="w-10 h-10 flex items-center justify-center" style={{ backgroundColor: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.25)' }}><ScrollText size={16} style={{ color: GOLD }} /></span>
+              <div>
+                <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: '#888' }}>Audit entries</div>
+                <div className="font-serif text-2xl" style={{ color: '#F9F9F9' }}>{insights ? Number(insights.auditCount || 0).toLocaleString() : '—'}</div>
+              </div>
+            </div>
+            <ArrowUpRight size={15} style={{ color: '#666' }} className="group-hover:-translate-y-0.5 transition-transform" />
+          </Link>
+        </div>
+      )}
+
+      {insights?.recentAudit?.length > 0 && (
+        <div className="p-6" style={CARD_BG}>
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={15} style={{ color: GOLD }} />
+              <h2 className="font-serif text-lg" style={{ color: '#F9F9F9' }}>Latest activity</h2>
+            </div>
+            <Link to="/dashboard/admin/audit" className="text-[10px] tracking-[0.2em] uppercase" style={{ color: GOLD }}>View all</Link>
+          </div>
+          <ul className="space-y-3">
+            {insights.recentAudit.slice(0, 5).map(entry => (
+              <li key={entry.id} className="flex items-start justify-between gap-4 pb-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <div>
+                  <div className="text-sm" style={{ color: '#e8e8e8' }}>{entry.summary || `${entry.entity || 'Record'} ${entry.action}`}</div>
+                  <div className="text-[11px] mt-0.5" style={{ color: '#666' }}>{entry.actor_email || entry.actor_kind} · {entry.action}</div>
+                </div>
+                <span className="text-[11px] whitespace-nowrap" style={{ color: '#666' }}>{entry.created_at ? new Date(entry.created_at).toLocaleDateString('en-NG', { day: '2-digit', month: 'short' }) : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

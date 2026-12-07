@@ -1,5 +1,6 @@
 import { ApiError, readRawBody, requireMethod, sendError } from './_lib/http.js';
 import addBookingToCalendar from './_lib/routes/addBookingToCalendar.js';
+import analytics from './_lib/routes/analytics.js';
 import bookingStats from './_lib/routes/bookingStats.js';
 import checkAvailability from './_lib/routes/checkAvailability.js';
 import createBooking from './_lib/routes/createBooking.js';
@@ -18,6 +19,7 @@ import verifyPayment from './_lib/routes/verifyPayment.js';
 // within Hobby's function limit without moving trust checks into the browser.
 const routes = Object.freeze({
   addBookingToCalendar,
+  analytics,
   bookingStats,
   checkAvailability,
   createBooking,

@@ -181,6 +181,54 @@ test('booking lookup uses the reference and email, and preserves the OTP helpers
   window.__unmount(); window.close();
 });
 
+test('the home page opens on the welcome gate, types the greeting, and offers a location', async () => {
+  // The gate must not wait for the catalog request or for the router: a guest
+  // who lands on the site sees the invitation immediately.
+  const source = `import React from 'react'; import { createRoot } from 'react-dom/client'; import WelcomeGate from './src/components/WelcomeGate.jsx';
+    const root = createRoot(document.getElementById('root')); root.render(React.createElement(WelcomeGate, { onChoose() { globalThis.__chose = true; } }));`;
+  const { window, errors } = dom([]);
+  window.eval(await bundle(null, [], source));
+  await wait(150);
+  const document = window.document;
+  // Nothing but the invitation and the location choice — no hero, no booking form.
+  const text = document.body.textContent;
+  assert.match(text, /Choose your location/i);
+  assert.ok(document.querySelector('[aria-label="Choose Abuja"]'));
+  assert.ok(document.querySelector('[aria-label="Choose Uyo"]'));
+  assert.equal(document.querySelector('[aria-label="Choose Uyo"]').disabled, true, 'Uyo cannot be booked before its details are confirmed');
+  const headline = document.querySelector('h1').getAttribute('aria-label');
+  assert.equal(headline, 'Welcome to Frensic Luxury Apartments');
+  // The greeting types itself in: partial text early, complete text later.
+  const typed = () => document.querySelector('h1 span[aria-hidden="true"]').textContent;
+  assert.ok(typed().length < headline.length, 'the greeting starts partially typed');
+  await wait(2600);
+  assert.ok(typed().length > 10);
+  document.querySelector('[aria-label="Choose Abuja"]').click();
+  await wait(700);
+  assert.equal(window.sessionStorage.getItem('frensic_location'), 'abuja');
+  assert.equal(window.__chose, true, 'the chosen location is handed back to the home page');
+  assert.deepEqual(errors.filter(error => !/Could not parse CSS|not implemented/i.test(String(error))), []);
+  window.close();
+});
+
+test('a remembered location is honoured, and an unavailable one is refused', async () => {
+  const { window } = dom([]);
+  globalThis.window = window;
+  globalThis.sessionStorage = window.sessionStorage;
+  const { chooseLocation, chosenLocation, clearLocation, LOCATIONS } = await import('../src/lib/locations.js');
+  window.sessionStorage.setItem('frensic_location', 'abuja');
+  assert.equal(chosenLocation()?.name, 'Abuja');
+  clearLocation();
+  assert.equal(chosenLocation(), null);
+  // Uyo is listed for completeness but cannot be selected until its details exist.
+  assert.equal(LOCATIONS.find(location => location.id === 'uyo').available, false);
+  assert.equal(chooseLocation('uyo'), null);
+  assert.equal(chosenLocation(), null);
+  assert.equal(chooseLocation('abuja')?.name, 'Abuja');
+  assert.equal(chosenLocation()?.name, 'Abuja');
+  window.close();
+});
+
 test('car rental call dialog shows the booking number, thank-you message, and returns home', async () => {
   const { window, errors } = dom();
   let returned = 0;

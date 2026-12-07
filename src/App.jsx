@@ -7,6 +7,7 @@ import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import ScrollToTop from './components/ScrollToTop';
+import PageViewTracker from './components/PageViewTracker';
 import Layout from './components/Layout';
 
 // Route-level code splitting keeps the initial bundle small.
@@ -28,6 +29,8 @@ const AdminNotifications = lazy(() => import('./pages/admin/AdminNotifications')
 const AdminStaff = lazy(() => import('./pages/admin/AdminStaff'));
 const AdminReviews = lazy(() => import('./pages/admin/AdminReviews'));
 const AdminChangePassword = lazy(() => import('./pages/admin/AdminChangePassword'));
+const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
+const AdminAuditLog = lazy(() => import('./pages/admin/AdminAuditLog'));
 const StaffLayout = lazy(() => import('./components/staff/StaffLayout'));
 const StaffBookings = lazy(() => import('./pages/staff/StaffBookings'));
 const Login = lazy(() => import('./pages/Login'));
@@ -84,6 +87,8 @@ const AuthenticatedApp = () => {
           <Route path="/dashboard/admin/notifications" element={<AdminNotifications />} />
           <Route path="/dashboard/admin/staff" element={<AdminStaff />} />
               <Route path="/dashboard/admin/reviews" element={<AdminReviews />} />
+          <Route path="/dashboard/admin/analytics" element={<AdminAnalytics />} />
+          <Route path="/dashboard/admin/audit" element={<AdminAuditLog />} />
           <Route path="/dashboard/admin/change-password" element={<AdminChangePassword />} />
         </Route>
       </Route>
@@ -99,6 +104,7 @@ function App() {
       <QueryClientProvider client={queryClientInstance}>
         <Router>
           <ScrollToTop />
+          <PageViewTracker />
           <AuthenticatedApp />
         </Router>
         <Toaster />

@@ -10,6 +10,8 @@ const migrations = [
   'supabase/migrations/20261106175315_frensic_existing_platform_requests.sql',
   'supabase/migrations/20261106190000_security_and_booking_integrity.sql',
   'supabase/migrations/20261108154336_car_rental_call_to_book.sql',
+  'supabase/migrations/20261207141657_guest_booking_reference_lookup.sql',
+  'supabase/migrations/20261207150000_visitor_analytics_and_audit_log.sql',
 ];
 
 async function database({ beforeSecurity } = {}) {
@@ -184,5 +186,36 @@ test('recovered booking RPC uses canonical slugs, active catalog rows, and check
     db.query(`select public.frensic_request_booking('${roomId}'::uuid, date '2031-02-01', date '2031-02-02', 2, '')`),
     /unavailable/i,
   );
+  await db.close();
+});
+
+
+test('analytics and audit records are private, summarised, and append-only', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`
+    select public.record_analytics_view('hash-one', '/', 'google.com', 'mobile', 'Chrome', 'Android', 'NG');
+    select public.record_analytics_view('hash-one', '/rooms', null, 'mobile', 'Chrome', 'Android', 'NG');
+    select public.record_analytics_view('hash-two', '/', 'google.com', 'desktop', 'Safari', 'macOS', 'NG');
+  `);
+  const summary = await db.query(`select public.analytics_summary(30) as data`);
+  const data = summary.rows[0].data;
+  assert.equal(data.views, 3);
+  assert.equal(data.visitors, 2);
+  assert.equal(data.mobile_share, 67);
+  assert.equal(data.referrers.find(row => row.referrer === 'google.com').views, 2);
+  assert.equal(data.referrers.find(row => row.referrer === 'direct').views, 1);
+
+  // A bad device value is normalised instead of breaking the insert.
+  await db.exec(`select public.record_analytics_view('hash-three', '/cars', null, 'toaster', null, null, null);`);
+  const device = await db.query(`select device from public.analytics_sessions where visitor_hash='hash-three'`);
+  assert.equal(device.rows[0].device, 'unknown');
+
+  // The trail is append-only, even for the service role itself.
+  await db.exec(`insert into public.audit_logs (actor_kind, action, entity, summary) values ('admin', 'update', 'Booking', 'Guest: Ada');`);
+  await assert.rejects(db.exec(`update public.audit_logs set summary = 'rewritten';`), /cannot be changed or deleted/i);
+  await assert.rejects(db.exec(`delete from public.audit_logs;`), /cannot be changed or deleted/i);
+  const rows = await db.query(`select count(*)::int as count from public.audit_logs`);
+  assert.equal(rows.rows[0].count, 1);
   await db.close();
 });
