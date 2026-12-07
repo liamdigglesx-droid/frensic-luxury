@@ -94,7 +94,7 @@ export default function MyBookings() {
 
   return (
     <div style={{ backgroundColor: '#050505', minHeight: '100vh' }}>
-      <section className="relative h-64 flex items-end pb-12" style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1600)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
+      <section className="relative h-64 flex items-end pb-12" style={{ backgroundImage: 'url(/gallery/suite.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}>
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
         <div className="relative z-10 px-6 lg:px-16 w-full">
           <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>My Bookings</h1>

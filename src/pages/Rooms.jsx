@@ -259,7 +259,7 @@ export default function Rooms() {
         <div
           className="relative p-12 md:p-20 overflow-hidden"
           style={{
-            backgroundImage: 'url(https://images.unsplash.com/photo-1631049552240-59c37f38802b?w=1200)',
+            backgroundImage: 'url(/gallery/dining-above.jpg)',
             backgroundSize: 'cover', backgroundPosition: 'center',
           }}
         >

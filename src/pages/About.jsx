@@ -45,7 +45,7 @@ export default function About() {
       <section
         className="relative h-80 md:h-96 flex items-end pb-12"
         style={{
-          backgroundImage: 'url(https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1600)',
+          backgroundImage: 'url(/gallery/front.jpg)',
           backgroundSize: 'cover', backgroundPosition: 'center',
         }}
       >
@@ -119,7 +119,7 @@ export default function About() {
             </Link>
           </div>
           <LayeredImage
-            src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=1200"
+            src="/gallery/lounge-tv.jpg"
             alt="A furnished Frensic apartment"
             aspect="aspect-[4/3]"
             depth={22}

@@ -149,7 +149,7 @@ export default function Book() {
       <section
         className="relative h-64 flex items-end pb-12"
         style={{
-          backgroundImage: 'url(https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1600)',
+          backgroundImage: 'url(/gallery/living.jpg)',
           backgroundSize: 'cover', backgroundPosition: 'center',
         }}
       >

@@ -30,7 +30,7 @@ export default function Contact() {
         eyebrow="Talk to us"
         title="One number, answered by a person"
         intro="Ask about dates, rates, airport pick-ups or anything else. If we cannot help, we will say so."
-        image="https://images.unsplash.com/photo-1631049552240-59c37f38802b?w=1600"
+        image="/gallery/front.jpg"
       />
 
       {/* Main */}
