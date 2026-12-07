@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Users, Maximize2, BedDouble, Star, Search, SlidersHorizontal, X } from 'lucide-react';
+import PageHeader from '@/components/PageHeader';
+import { Users, Maximize2, BedDouble, Star, Search, SlidersHorizontal, X, ArrowRight } from 'lucide-react';
 import useCatalog from '@/hooks/useCatalog';
 import AvailabilityBadge from '@/components/AvailabilityBadge';
 
@@ -46,20 +47,12 @@ export default function Rooms() {
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Page Hero */}
-      <section
-        className="relative h-64 md:h-80 flex items-end pb-12"
-        style={{
-          backgroundImage: 'url(https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png)',
-          backgroundSize: 'cover', backgroundPosition: 'center',
-        }}
-      >
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
-        <div className="relative z-10 px-6 lg:px-16 w-full">
-          <div className="text-xs tracking-[0.35em] uppercase mb-2" style={{ color: '#C9A84C' }}>Home / Rooms</div>
-          <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Rooms</h1>
-        </div>
-      </section>
+      <PageHeader
+        eyebrow="Abuja · Stays"
+        title="Three apartments, furnished the same way"
+        intro="Royal Haven, The Majestic Deluxe and The Luxe Manor differ in size, not in standard. Every rate includes daily servicing, WiFi and parking."
+        image="https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png"
+      />
 
       {catalogError && <p role="alert" className="px-6 pt-6 text-sm text-destructive">{catalogError}</p>}
       {/* Search & Filters */}
@@ -263,19 +256,19 @@ export default function Rooms() {
         >
           <div className="absolute inset-0" style={{ background: 'rgba(5,5,5,0.8)' }} />
           <div className="relative z-10 max-w-lg">
-            <div className="text-xs tracking-[0.35em] uppercase mb-4" style={{ color: '#C9A84C' }}>We Will Plan Your Perfect Trip</div>
-            <h2 className="font-serif text-3xl md:text-4xl font-light mb-4" style={{ color: '#F9F9F9' }}>Extend Your Luxury Stay</h2>
-            <p className="text-sm leading-relaxed mb-8" style={{ color: '#aaaaaa' }}>
-              Every moment deserves more than just a night. When you're traveling for business, a family getaway, or a well-deserved retreat, let us continue to provide what you need.
+            <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>Staying longer</p>
+            <h2 className="mb-4 font-serif text-3xl font-light md:text-4xl" style={{ color: '#F9F9F9' }}>Stays of a week or more</h2>
+            <p className="mb-8 text-sm leading-relaxed" style={{ color: '#b0b0b0' }}>
+              Longer stays are quoted individually, and we are glad to arrange a car for the duration. Tell us the dates and we will send one figure.
             </p>
             <Link
-              to="/book"
-              className="inline-flex px-8 h-12 items-center text-xs tracking-[0.2em] uppercase font-medium transition-all"
-              style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
+              to="/contact"
+              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
+              style={{ backgroundColor: '#C9A84C', color: '#050505' }}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#b8963f'; }}
               onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
             >
-              Extend My Stay
+              Ask about longer stays <ArrowRight size={14} />
             </Link>
           </div>
         </div>

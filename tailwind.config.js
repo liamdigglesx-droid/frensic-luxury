@@ -62,10 +62,11 @@ module.exports = {
   			}
   		},
   		fontFamily: {
-  			heading: ['var(--font-heading)', 'Cormorant Garamond', 'Georgia', 'serif'],
-  			body: ['var(--font-body)', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-  			display: ['var(--font-display)', 'Cormorant Garamond', 'Georgia', 'serif'],
-  			serif: ['Cormorant Garamond', 'Georgia', 'serif'],
+  			heading: ['var(--font-heading)', 'Fraunces', 'Iowan Old Style', 'Georgia', 'serif'],
+  			body: ['var(--font-body)', 'Manrope', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+  			display: ['var(--font-display)', 'Fraunces', 'Iowan Old Style', 'Georgia', 'serif'],
+  			serif: ['var(--font-display)', 'Fraunces', 'Iowan Old Style', 'Georgia', 'serif'],
+  			sans: ['var(--font-body)', 'Manrope', 'ui-sans-serif', 'system-ui', 'sans-serif'],
   			mono: ['var(--font-mono)']
   		},
   		keyframes: {

@@ -8,14 +8,14 @@ export const LOCATIONS = [
     id: 'abuja',
     name: 'Abuja',
     region: 'Federal Capital Territory',
-    tagline: 'Serviced apartments and chauffeur-driven cars in the heart of the capital.',
+    tagline: 'Serviced apartments and chauffeur-driven cars across the capital.',
     available: true,
   },
   {
     id: 'uyo',
     name: 'Uyo',
     region: 'Akwa Ibom State',
-    tagline: 'Opening soon. Speak to us about early reservations.',
+    tagline: 'Our second home, opening soon. Speak to us about early reservations.',
     available: false,
   },
 ];

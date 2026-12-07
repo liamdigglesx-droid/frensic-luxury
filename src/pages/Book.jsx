@@ -155,7 +155,6 @@ export default function Book() {
       >
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
         <div className="relative z-10 px-6 lg:px-16 w-full">
-          <div className="text-xs tracking-[0.35em] uppercase mb-2" style={{ color: '#C9A84C' }}>Home / Book Now</div>
           <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Book Now</h1>
         </div>
       </section>
@@ -626,7 +625,7 @@ export default function Book() {
         <section className="py-16 px-6 lg:px-16" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
           <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
             <div>
-              <div className="text-xs tracking-[0.35em] uppercase mb-3" style={{ color: '#C9A84C' }}>Get Any Problem With The Booking?</div>
+              <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>Need help with this booking?</p>
               <h2 className="font-serif font-light text-3xl mb-4" style={{ color: '#F9F9F9' }}>Let our team help you</h2>
               <p className="text-sm leading-relaxed mb-6" style={{ color: '#aaaaaa' }}>
                 From selecting the perfect luxury vehicle to arranging your ideal stay, our experienced team is here to make every step effortless.

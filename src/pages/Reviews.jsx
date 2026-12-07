@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { motion } from 'framer-motion';
+import PageHeader from '@/components/PageHeader';
 import { base44 } from '@/api/base44Client';
 import ReviewForm from '@/components/reviews/ReviewForm';
 import { TESTIMONIALS } from '@/lib/constants';
@@ -16,33 +17,25 @@ export default function Reviews() {
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Hero */}
-      <section
-        className="relative h-64 md:h-80 flex items-end pb-12"
-        style={{
-          backgroundImage: 'url(https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1600)',
-          backgroundSize: 'cover', backgroundPosition: 'center',
-        }}
-      >
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
-        <div className="relative z-10 px-6 lg:px-16 w-full">
-          <div className="text-xs tracking-[0.35em] uppercase mb-2" style={{ color: '#C9A84C' }}>Home / Reviews</div>
-          <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Reviews</h1>
-        </div>
-      </section>
+      <PageHeader
+        eyebrow="Guests"
+        title="What people say after they leave"
+        intro="Every review below comes from a completed stay or rental. We read each one before it appears."
+        image="https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1600"
+      />
 
       {/* Testimonials */}
       <section className="py-24 px-6 lg:px-16">
         <div className="max-w-7xl mx-auto">
           <div className="mb-16">
-            <div className="text-xs tracking-[0.35em] uppercase mb-3" style={{ color: '#C9A84C' }}>Guest Testimonials</div>
+            <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>In Their Words</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
               <h2 className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(2rem, 4vw, 3.5rem)' }}>
-                Read our real testimonial services
+                Reviews from completed stays
               </h2>
               <div>
                 <p className="text-sm leading-relaxed mb-6" style={{ color: '#aaaaaa' }}>
-                  Our guests enjoy more than just a stay — they indulge in a true escape. Here's what our distinguished guests have to say.
+                  We publish what guests write, including the parts we would rather not read. Replies from the team are marked.
                 </p>
                 <a href="#leave-a-review" className="inline-flex items-center justify-center h-12 px-8 text-xs tracking-[0.2em] uppercase font-medium" style={{ backgroundColor: '#C9A84C', color: '#050505' }}>
                   Leave a Review
@@ -95,7 +88,7 @@ export default function Reviews() {
       <section id="leave-a-review" className="py-20 px-6 lg:px-16 scroll-mt-24" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
           <div>
-            <div className="text-xs tracking-[0.35em] uppercase mb-4" style={{ color: '#C9A84C' }}>Share Your Feedback</div>
+            <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>Leave a review</p>
             <h2 className="font-serif font-light text-4xl mb-6" style={{ color: '#F9F9F9' }}>
               Tell us about your stay or drive
             </h2>

@@ -16,7 +16,7 @@ export default function Footer() {
             />
           </div>
           <p className="text-sm leading-relaxed" style={{ color: '#aaaaaa' }}>
-            Where every journey begins in style, and every stay feels like home.
+            Furnished apartments and chauffeur-driven cars in Abuja. Booked here, looked after by us.
           </p>
           <div className="flex gap-4 mt-6">
             {[Instagram, Facebook, Twitter].map((Icon, i) => (
@@ -36,7 +36,7 @@ export default function Footer() {
 
         {/* Quick Links */}
         <div>
-          <h4 className="text-sm tracking-[0.3em] uppercase mb-6 font-medium" style={{ color: '#F9F9F9' }}>Navigation</h4>
+          <h4 className="eyebrow mb-6" style={{ color: '#F9F9F9' }}>Navigation</h4>
           <ul className="space-y-3">
             {[
               { label: 'Home', path: '/' },
@@ -63,7 +63,7 @@ export default function Footer() {
 
         {/* Services */}
         <div>
-          <h4 className="text-sm tracking-[0.3em] uppercase mb-6 font-medium" style={{ color: '#F9F9F9' }}>Services</h4>
+          <h4 className="eyebrow mb-6" style={{ color: '#F9F9F9' }}>Services</h4>
           <ul className="space-y-3">
             {['Luxury Apartments', 'Executive Car Rental', 'Chauffeur Service', 'Airport Transfers', 'Event Transportation', 'Corporate Bookings'].map(s => (
               <li key={s}>
@@ -75,7 +75,7 @@ export default function Footer() {
 
         {/* Contact */}
         <div>
-          <h4 className="text-sm tracking-[0.3em] uppercase mb-6 font-medium" style={{ color: '#F9F9F9' }}>Contact</h4>
+          <h4 className="eyebrow mb-6" style={{ color: '#F9F9F9' }}>Contact</h4>
           <ul className="space-y-4">
             <li className="flex gap-3">
               <MapPin size={14} className="mt-1 flex-shrink-0" style={{ color: '#C9A84C' }} />

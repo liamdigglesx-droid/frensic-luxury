@@ -1,7 +1,8 @@
 import { motion, useInView } from 'framer-motion';
 import { useRef, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Shield, Award, Users, Clock } from 'lucide-react';
+import { Shield, Award, Users, Clock, ArrowRight } from 'lucide-react';
+import LayeredImage from '@/components/three/LayeredImage';
 
 const stats = [
   { label: 'Happy Guests', value: 500, suffix: '+' },
@@ -31,10 +32,10 @@ function CountUp({ target, suffix, duration = 4000 }) {
 }
 
 const values = [
-  { icon: Shield, title: 'Safety & Trust', desc: 'Your safety and trust are paramount. All vehicles are fully insured and regularly serviced. Our apartments meet the highest security standards.' },
-  { icon: Award, title: 'Excellence', desc: 'We pursue excellence in every interaction. From the first booking to final check-out, we deliver a flawless, world-class experience.' },
-  { icon: Users, title: 'Personalized Service', desc: 'Every guest is unique. We tailor our services to your specific needs, ensuring a truly personalized luxury experience.' },
-  { icon: Clock, title: '24/7 Support', desc: 'Our dedicated support team is available around the clock to assist you with any requests, questions, or special arrangements.' },
+  { icon: Shield, title: 'Insured, serviced cars', desc: 'Every vehicle is fully insured and serviced on a fixed schedule, not when something breaks.' },
+  { icon: Award, title: 'The apartment you saw', desc: 'The photographs are of the suites you get. There is no "or similar" in the confirmation.' },
+  { icon: Users, title: 'A person, not a queue', desc: 'One number reaches the team that runs the apartments. No ticket numbers.' },
+  { icon: Clock, title: 'Answered at any hour', desc: 'Late flight, early check-in, a change of plan at midnight: call and someone will answer.' },
 ];
 
 export default function About() {
@@ -49,28 +50,26 @@ export default function About() {
         }}
       >
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
-        <div className="relative z-10 px-6 lg:px-16 w-full text-center">
-          <h1 className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(3rem, 8vw, 7rem)' }}>ABOUT US</h1>
+        <div className="relative z-10 w-full px-6 text-center lg:px-16">
+          <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>Abuja, Nigeria</p>
+          <h1 className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(2.2rem, 5vw, 3.6rem)' }}>About Frensic</h1>
         </div>
       </section>
 
       {/* Main Content */}
       <section className="py-24 px-6 lg:px-16">
         <div className="max-w-4xl mx-auto text-center">
-          <p className="text-base leading-relaxed mb-6" style={{ color: '#aaaaaa' }}>
-            <strong style={{ color: '#F9F9F9' }}>Frensic Luxury</strong> is a premium lifestyle and hospitality brand dedicated to delivering exceptional luxury transportation and accommodation experiences. We specialize in luxury automobile rentals, executive chauffeur services, airport transfers, and a beautifully furnished 5-bedroom luxury apartment designed to provide comfort, elegance, and convenience for every guest.
+          <p className="mb-6 text-lg leading-relaxed" style={{ color: '#D6D6D6' }}>
+            Frensic Luxury is a small Abuja company that keeps furnished apartments and a fleet of chauffeur-driven cars. We started because we kept meeting guests who had been promised luxury and handed a hotel room with a broken lift.
           </p>
-          <p className="text-base leading-relaxed mb-6" style={{ color: '#aaaaaa' }}>
-            Founded on the principles of excellence, professionalism, and customer satisfaction, Frensic Luxury was created to redefine the way people travel and stay. Whether you're a business executive, tourist, family, couple, or event guest, we provide personalized services that combine sophistication with reliability, ensuring every journey and every stay is truly memorable.
+          <p className="mb-6 text-base leading-relaxed" style={{ color: '#9a9a9a' }}>
+            So we do fewer things. Three apartments, each furnished properly and cleaned daily. A handful of cars, each serviced, insured, and driven by someone we know. One telephone number that reaches a person who can actually solve the problem.
           </p>
-          <p className="text-base leading-relaxed mb-6" style={{ color: '#aaaaaa' }}>
-            Our fleet of meticulously maintained luxury vehicles offers the perfect solution for corporate travel, weddings, special occasions, airport transfers, vacations, and everyday luxury. Complementing our transportation services is our spacious luxury apartment, thoughtfully designed with modern amenities, stylish interiors, and premium comforts to create a relaxing home away from home.
+          <p className="mb-8 text-base leading-relaxed" style={{ color: '#9a9a9a' }}>
+            That is the whole offer. No tiers of service, no upsells at check-in, no call centre in another time zone.
           </p>
-          <p className="text-base leading-relaxed mb-6" style={{ color: '#aaaaaa' }}>
-            At Frensic Luxury, every detail matters. From seamless online bookings and transparent pricing to professional chauffeurs and dedicated customer support, we are committed to providing a first-class experience from beginning to end.
-          </p>
-          <p className="text-lg font-serif italic" style={{ color: '#F9F9F9' }}>
-            Frensic Luxury — Where Every Journey Begins in Style, and Every Stay Feels Like Home.
+          <p className="font-serif text-xl italic" style={{ color: '#F9F9F9' }}>
+            You arrive; it is already right.
           </p>
         </div>
       </section>
@@ -99,21 +98,31 @@ export default function About() {
       <section className="py-24 px-6 lg:px-16">
         <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-16 items-center">
           <div>
-            <div className="text-xs tracking-[0.35em] uppercase mb-4" style={{ color: '#C9A84C' }}>Our Mission</div>
-            <h2 className="font-serif font-light text-4xl mb-6" style={{ color: '#F9F9F9' }}>Built on Trust, Driven by Excellence</h2>
-            <p className="text-sm leading-relaxed mb-4" style={{ color: '#aaaaaa' }}>
-              Our mission is to exceed expectations by delivering world-class luxury services built on trust, safety, integrity, and exceptional hospitality. As we continue to grow, we remain focused on becoming one of Africa's most respected luxury mobility and hospitality brands, known for quality, innovation, and outstanding customer care.
+            <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>How we work</p>
+            <h2 className="mb-6 font-serif font-light text-4xl" style={{ color: '#F9F9F9' }}>
+              Fewer promises, kept properly
+            </h2>
+            <p className="mb-4 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
+              We would rather turn a booking away than put a guest in an apartment we would not stay in ourselves. That decision explains most of what follows: the size of the fleet, the number of suites, and why we still answer the phone ourselves.
             </p>
-            <p className="text-sm leading-relaxed" style={{ color: '#aaaaaa' }}>
-              Whether you're planning a business trip, celebrating a special occasion, enjoying a family vacation, or simply seeking the finest in luxury transportation and accommodation, Frensic Luxury is your trusted partner.
+            <p className="text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
+              Bookings, pricing, and payment all run through this site, so what you are quoted is what you pay. Everything else runs through people.
             </p>
+            <Link
+              to="/contact"
+              className="mt-8 inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
+              style={{ border: '1px solid rgba(201,168,76,0.4)', color: '#C9A84C' }}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; e.currentTarget.style.color = '#050505'; }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = '#C9A84C'; }}
+            >
+              Talk to us <ArrowRight size={14} />
+            </Link>
           </div>
-          <div
-            className="aspect-[4/3] overflow-hidden"
-            style={{
-              backgroundImage: 'url(https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=900)',
-              backgroundSize: 'cover', backgroundPosition: 'center',
-            }}
+          <LayeredImage
+            src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=1200"
+            alt="A furnished Frensic apartment"
+            aspect="aspect-[4/3]"
+            depth={22}
           />
         </div>
       </section>
@@ -121,9 +130,9 @@ export default function About() {
       {/* Values */}
       <section className="py-20 px-6 lg:px-16" style={{ backgroundColor: '#080808' }}>
         <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-16">
-            <div className="text-xs tracking-[0.35em] uppercase mb-3" style={{ color: '#C9A84C' }}>Our Values</div>
-            <h2 className="font-serif font-light text-4xl" style={{ color: '#F9F9F9' }}>What We Stand For</h2>
+          <div className="mb-14">
+            <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>The details</p>
+            <h2 className="font-serif font-light text-4xl" style={{ color: '#F9F9F9' }}>What you can hold us to</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-0">
             {values.map(({ icon: Icon, title, desc }, i) => (
@@ -150,7 +159,10 @@ export default function About() {
       {/* CTA */}
       <section className="py-20 px-6 lg:px-16 text-center" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div className="max-w-2xl mx-auto">
-          <h2 className="font-serif font-light text-4xl mb-6" style={{ color: '#F9F9F9' }}>Ready for the Luxury Experience?</h2>
+          <h2 className="font-serif font-light text-4xl mb-4" style={{ color: '#F9F9F9' }}>Come and stay</h2>
+          <p className="mx-auto mb-8 max-w-lg text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
+            Check availability for your dates, or ask us a question first. Either is fine.
+          </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link
               to="/book"
