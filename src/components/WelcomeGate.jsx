@@ -132,8 +132,8 @@ export default function WelcomeGate({ onChoose }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.9, ease }}
-          className="eyebrow mb-9"
-          style={{ color: GOLD }}
+          className="eyebrow mb-7 px-2 sm:mb-9"
+          style={{ color: GOLD, letterSpacing: '0.22em' }}
         >
           Luxury Apartments &amp; Automobile Rental
         </motion.p>

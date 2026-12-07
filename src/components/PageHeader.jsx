@@ -10,7 +10,7 @@ import { motion } from 'framer-motion';
 export default function PageHeader({ eyebrow = null, title, intro = null, image = null, children = null, align = 'left' }) {
   return (
     <section
-      className="relative flex min-h-[42vh] items-end overflow-hidden pb-14 pt-36"
+      className="relative flex min-h-[34vh] items-end overflow-hidden pb-10 pt-28 sm:min-h-[42vh] sm:pb-14 sm:pt-36"
       style={{
         backgroundImage: image ? `url(${image})` : undefined,
         backgroundSize: 'cover',
@@ -38,13 +38,13 @@ export default function PageHeader({ eyebrow = null, title, intro = null, image 
           )}
           <h1
             className="font-serif font-light leading-[1.08]"
-            style={{ color: '#F9F9F9', fontSize: 'clamp(2.1rem, 4.6vw, 3.6rem)', letterSpacing: '-0.015em' }}
+            style={{ color: '#F9F9F9', fontSize: 'clamp(1.85rem, 5.4vw, 3.4rem)', letterSpacing: '-0.015em' }}
           >
             {title}
           </h1>
           {intro && (
             <p
-              className={`mt-5 text-base leading-relaxed ${align === 'center' ? 'mx-auto' : ''} max-w-2xl`}
+              className={`mt-4 max-w-2xl text-[0.95rem] leading-relaxed sm:mt-5 sm:text-base ${align === 'center' ? 'mx-auto' : ''}`}
               style={{ color: '#a5a5a5' }}
             >
               {intro}

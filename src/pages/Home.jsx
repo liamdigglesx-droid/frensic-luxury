@@ -52,14 +52,31 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
           sits furthest back, two light-catching slabs sit between it and the
           copy, and everything tracks the pointer at its own rate. */}
       <HeroScene panels={HERO_PANELS}>
-        <motion.div initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} className="max-w-4xl">
-          <p className="eyebrow mb-5" style={{ color: '#C9A84C' }}>Abuja · Apartments &amp; Cars</p>
-          <h1 className="font-serif font-light leading-[1.06]" style={{ color: '#F9F9F9', fontSize: 'clamp(2.4rem, 6vw, 6rem)', textShadow: '0 2px 40px rgba(0,0,0,0.6)' }}>
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-3xl"
+        >
+          <p className="eyebrow mb-4 sm:mb-5" style={{ color: '#C9A84C' }}>Abuja · Apartments &amp; Cars</p>
+          <h1
+            className="font-serif font-light"
+            style={{
+              color: '#F9F9F9',
+              fontSize: 'clamp(1.75rem, 7.2vw, 5rem)',
+              lineHeight: 1.1,
+              letterSpacing: '-0.02em',
+              textShadow: '0 2px 40px rgba(0,0,0,0.7)',
+            }}
+          >
             A quiet address in a loud city,
             <br />
             <span style={{ fontStyle: 'italic', color: '#C9A84C' }}>and a car waiting</span> downstairs.
           </h1>
-          <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed" style={{ color: '#dadada', textShadow: '0 1px 12px rgba(0,0,0,0.8)' }}>
+          <p
+            className="mx-auto mt-4 max-w-lg text-[0.95rem] leading-relaxed sm:mt-6 sm:text-base [@media(max-height:640px)]:hidden"
+            style={{ color: '#d6d6d6', textShadow: '0 1px 12px rgba(0,0,0,0.85)' }}
+          >
             Three furnished apartments and a small fleet of chauffeur-driven cars, kept to the standard we would want ourselves.
           </p>
         </motion.div>
@@ -68,7 +85,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-10 w-full"
+          className="mt-6 w-full sm:mt-10"
           style={{ transform: 'translateZ(60px)' }}
         >
           <BookingEngine />
