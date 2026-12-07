@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useScrollProgress } from '@/lib/threeD';
 
 const GOLD = '#C9A84C';
+const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 /**
  * The hero as three receding planes instead of one flat photograph.
@@ -9,6 +10,11 @@ const GOLD = '#C9A84C';
  * Each plane sits on its own Z, so the pointer (or the scroll position, on a
  * phone) genuinely moves them at different rates. Everything is CSS transforms
  * on composited layers: no WebGL, no 3D library, nothing to download.
+ *
+ * Layout note: the copy is centred in the space above the booking bar, not
+ * pinned to the bottom of the viewport. Pinning it to the bottom pushed the
+ * headline up underneath the fixed navbar on a phone, where the logo and the
+ * first line overlapped.
  */
 export default function HeroScene({ panels, children }) {
   const scene = useRef(null);
@@ -53,13 +59,17 @@ export default function HeroScene({ panels, children }) {
   };
 
   return (
-    <div ref={scene} className="frensic-motion relative min-h-screen overflow-hidden" style={sceneStyle}>
+    <div
+      ref={scene}
+      className="frensic-motion relative flex min-h-[100svh] flex-col overflow-hidden"
+      style={sceneStyle}
+    >
       {/* Plane 1: the photograph, furthest back and slowest. */}
       <div
         className="absolute inset-0"
         style={{
           transform: 'translate3d(calc(var(--scene-x) * -14px), calc(var(--scene-y) * -10px), -120px) scale(1.12)',
-          transition: 'transform 600ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: `transform 600ms ${ease}`,
         }}
       >
         {panels.map((panel, index) => (
@@ -76,28 +86,34 @@ export default function HeroScene({ panels, children }) {
             }}
           />
         ))}
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.62) 0%, rgba(5,5,5,0.45) 42%, rgba(5,5,5,0.94) 100%)' }} />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(5,5,5,0.86) 0%, rgba(5,5,5,0.62) 26%, rgba(5,5,5,0.58) 54%, rgba(5,5,5,0.93) 100%)',
+          }}
+        />
       </div>
 
       {/* Plane 2: two translucent slabs that catch the light. They are the depth
           cue the eye reads first, and they frame the copy instead of decorating
-          it. */}
+          it. Wide screens only, where there is room either side of the text. */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-1/3 hidden lg:block"
+        className="pointer-events-none absolute inset-y-0 left-0 hidden w-1/3 lg:block"
         style={{
           transform: 'translate3d(calc(var(--scene-x) * 26px), calc(var(--scene-y) * 16px), 40px) skewY(-6deg)',
-          transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: `transform 700ms ${ease}`,
           background: 'linear-gradient(120deg, rgba(201,168,76,0.13), transparent 62%)',
           borderRight: '1px solid rgba(201,168,76,0.18)',
         }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-0 w-1/4 hidden lg:block"
+        className="pointer-events-none absolute inset-y-0 right-0 hidden w-1/4 lg:block"
         style={{
           transform: 'translate3d(calc(var(--scene-x) * 18px), calc(var(--scene-y) * 24px), 80px) skewY(5deg)',
-          transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: `transform 700ms ${ease}`,
           background: 'linear-gradient(240deg, rgba(255,255,255,0.07), transparent 60%)',
           borderLeft: '1px solid rgba(255,255,255,0.10)',
         }}
@@ -105,19 +121,22 @@ export default function HeroScene({ panels, children }) {
 
       {/* Plane 3: the copy, closest to the viewer. */}
       <div
-        className="relative z-10 flex min-h-screen flex-col items-center justify-end px-6 pb-20 lg:px-16 lg:pb-28 text-center"
-        style={{ transform: 'translate3d(calc(var(--scene-x) * 8px), calc(var(--scene-y) * 5px), 120px)' }}
+        className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-5 pt-20 text-center sm:px-8 sm:pb-8 sm:pt-32"
+        style={{ transform: 'translate3d(calc(var(--scene-x) * 4px), calc(var(--scene-y) * 3px), 120px)' }}
       >
         {children}
       </div>
 
-      {/* Slide controls: small, quiet, and the only chrome on the photograph. */}
-      <div className="absolute bottom-8 right-6 lg:right-16 z-20 flex items-center gap-3">
+      {/* Slide controls: small, quiet, and the only chrome on the photograph.
+          Wide screens only: on a phone the booking bar reaches the bottom edge,
+          and the photographs advance on their own. */}
+      <div className="absolute bottom-6 right-16 z-20 hidden items-center gap-3 lg:flex">
         {panels.map((panel, index) => (
           <button
             key={panel.src}
             type="button"
             aria-label={`Show ${panel.label || 'next'} photograph`}
+            aria-current={index === active}
             onClick={() => setActive(index)}
             className="h-[2px] transition-all"
             style={{

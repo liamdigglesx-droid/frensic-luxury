@@ -39,17 +39,18 @@ export default function Navbar() {
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-500"
         style={{
           backgroundColor: scrolled ? 'rgba(5,5,5,0.97)' : 'transparent',
+          backgroundImage: scrolled ? 'none' : 'linear-gradient(to bottom, rgba(5,5,5,0.72), rgba(5,5,5,0))',
           borderBottom: scrolled ? '1px solid rgba(255,255,255,0.06)' : 'none',
           backdropFilter: scrolled ? 'blur(20px)' : 'none',
         }}
       >
-        <div className="flex items-center justify-between px-6 lg:px-12 h-24">
+        <div className="flex h-20 items-center justify-between px-5 sm:px-6 lg:h-24 lg:px-12">
           {/* Logo */}
           <Link to="/" className="flex items-center group">
             <img
               src="https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/602d336b8_Untitleddesign1.png"
               alt="Frensic Luxury Apartment"
-              className="h-[5.45rem] w-auto object-contain"
+              className="h-12 w-auto object-contain lg:h-[5.45rem]"
               style={{ filter: 'contrast(1.15) saturate(1.1) drop-shadow(0 0 10px rgba(201,168,76,0.35))' }}
             />
           </Link>

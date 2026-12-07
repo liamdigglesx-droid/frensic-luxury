@@ -31,6 +31,7 @@ export default function BookingEngine() {
     cursor: 'pointer',
     fontSize: '0.875rem',
     fontWeight: '500',
+    minWidth: 0,
   };
 
   return (
@@ -63,13 +64,15 @@ export default function BookingEngine() {
         ))}
       </div>
 
-      {/* Inputs */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-0">
+      {/* Inputs: two dates side by side on a phone, so the whole search bar
+          fits above the fold instead of stacking into a column taller than the
+          screen. */}
+      <div className="grid grid-cols-2 gap-0 sm:grid-cols-4">
 
         {/* Check-In */}
         <div
-          className="p-5 flex flex-col gap-1"
-          style={{ borderRight: '1px solid rgba(255,255,255,0.06)' }}
+          className="flex min-w-0 flex-col gap-1 p-4 sm:p-5"
+          style={{ borderRight: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}
         >
           <div className="flex items-center gap-2 mb-1">
             <CalendarDays size={12} style={{ color: '#C9A84C' }} />
@@ -91,8 +94,8 @@ export default function BookingEngine() {
 
         {/* Check-Out */}
         <div
-          className="p-5 flex flex-col gap-1"
-          style={{ borderRight: '1px solid rgba(255,255,255,0.06)' }}
+          className="flex min-w-0 flex-col gap-1 p-4 sm:p-5"
+          style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}
         >
           <div className="flex items-center gap-2 mb-1">
             <CalendarDays size={12} style={{ color: '#C9A84C' }} />
@@ -111,8 +114,8 @@ export default function BookingEngine() {
 
         {/* Guests */}
         <div
-          className="p-5 flex flex-col gap-1"
-          style={{ borderRight: '1px solid rgba(255,255,255,0.06)' }}
+          className="col-span-2 flex min-w-0 flex-col gap-1 p-4 sm:col-span-1 sm:p-5"
+          style={{ borderRight: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}
         >
           <div className="flex items-center gap-2 mb-1">
             <Users size={12} style={{ color: '#C9A84C' }} />
@@ -122,16 +125,20 @@ export default function BookingEngine() {
           </div>
           <div className="flex items-center gap-3">
             <button
+              type="button"
+              aria-label="One fewer guest"
               onClick={() => setGuests(Math.max(1, guests - 1))}
-              className="w-6 h-6 flex items-center justify-center text-base leading-none"
+              className="flex h-9 w-9 items-center justify-center text-base leading-none sm:h-7 sm:w-7"
               style={{ color: '#C9A84C', border: '1px solid rgba(201,168,76,0.3)' }}
             >
               −
             </button>
             <span className="text-sm font-medium" style={{ color: '#F9F9F9' }}>{guests}</span>
             <button
+              type="button"
+              aria-label="One more guest"
               onClick={() => setGuests(Math.min(10, guests + 1))}
-              className="w-6 h-6 flex items-center justify-center text-base leading-none"
+              className="flex h-9 w-9 items-center justify-center text-base leading-none sm:h-7 sm:w-7"
               style={{ color: '#C9A84C', border: '1px solid rgba(201,168,76,0.3)' }}
             >
               +
@@ -141,8 +148,9 @@ export default function BookingEngine() {
 
         {/* CTA */}
         <button
+          type="button"
           onClick={handleSearch}
-          className="flex items-center justify-center gap-2 p-5 text-xs tracking-[0.15em] uppercase font-semibold transition-all duration-200 group"
+          className="group col-span-2 flex min-h-[3.5rem] items-center justify-center gap-2 px-4 text-xs font-semibold uppercase tracking-[0.15em] transition-all duration-200 sm:col-span-1 sm:min-h-0 sm:p-5"
           style={{ backgroundColor: '#C9A84C', color: '#050505' }}
           onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
           onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}

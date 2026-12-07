@@ -265,6 +265,32 @@ test('the 3D layers tilt towards the pointer and reset when it leaves', async ()
   window.close();
 });
 
+test('the phone layout keeps the hero clear of the fixed navbar and the booking bar on screen', async () => {
+  const fs = await import('node:fs/promises');
+  const hero = await fs.readFile('src/components/three/HeroScene.jsx', 'utf8');
+  // The copy used to be pinned to the bottom of the viewport (justify-end),
+  // which pushed the headline up underneath the fixed navbar on a phone.
+  assert.equal(/items-center justify-end/.test(hero), false, 'hero copy must not be bottom-pinned');
+  assert.match(hero, /justify-center px-5/);
+  assert.match(hero, /min-h-\[100svh\]/);
+  // The photograph controls were drawn over the booking button.
+  assert.equal(/bottom-4 left-1\/2/.test(hero), false, 'slide controls stay off the phone layout');
+
+  const engine = await fs.readFile('src/components/BookingEngine.jsx', 'utf8');
+  // Stacking all four fields into one column made the search bar taller than
+  // the screen. Dates now share a row on a phone.
+  assert.match(engine, /grid grid-cols-2 gap-0 sm:grid-cols-4/);
+  assert.equal(/grid grid-cols-1 sm:grid-cols-4/.test(engine), false);
+  // The primary action spans the full width and is a comfortable tap target.
+  assert.match(engine, /col-span-2 flex min-h-\[3\.5rem\]/);
+
+  const nav = await fs.readFile('src/components/Navbar.jsx', 'utf8');
+  assert.match(nav, /h-12 w-auto object-contain lg:h-\[5\.45rem\]/, 'the mark is smaller on a phone');
+  assert.match(nav, /h-20 items-center justify-between px-5/, 'a shorter bar leaves the hero more room');
+  // A scrim keeps the mark legible over the photograph before the bar fills in.
+  assert.match(nav, /linear-gradient\(to bottom, rgba\(5,5,5,0\.72\)/);
+});
+
 test('the home page opens on the welcome gate, types the greeting, and offers a location', async () => {
   // The gate must not wait for the catalog request or for the router: a guest
   // who lands on the site sees the invitation immediately.
