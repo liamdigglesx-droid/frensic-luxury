@@ -64,6 +64,9 @@ globalThis.fetch = async (url, options = {}) => {
 };
 
 const { default: dataHandler } = await import('../api/_lib/routes/data.js');
+const { default: analyticsHandler } = await import('../api/_lib/routes/analytics.js');
+const { redactChanges } = await import('../api/_lib/audit.js');
+const { describeDevice, normalisePath, referrerHost, visitorHash } = await import('../api/_lib/analytics.js');
 const { default: lookupHandler, normalizeReference } = await import('../api/_lib/routes/lookupBooking.js');
 const { default: createBooking } = await import('../api/_lib/routes/createBooking.js');
 const { default: verifyPayment } = await import('../api/_lib/routes/verifyPayment.js');
@@ -375,6 +378,117 @@ test('single-function router preserves URLs, rejects unknown routes, and parses 
   res = mockResponse();
   await handler({ ...rawReq('paystackWebhook', { event: 'charge.success' }), headers: { 'x-paystack-signature': 'bad' } }, res);
   assert.equal(res.statusCode, 401);
+});
+
+test('visitor analytics is counted without cookies, IPs, or full addresses', async () => {
+  store.analytics_sessions = [];
+  let res = mockResponse();
+  await analyticsHandler(req({ action: 'notify', path: '/rooms?utm_source=newsletter&token=secret', referrer: 'https://www.google.com/search?q=frensic+abuja' }), res);
+  assert.equal(res.statusCode, 200);
+  const stored = store.analytics_sessions.at(-1);
+  // A query string would leak search terms and tokens, so only the path is kept.
+  assert.equal(stored.p_path, '/rooms');
+  // Only the referring host is stored, never the search query.
+  assert.equal(stored.p_referrer_host, 'www.google.com');
+  assert.match(stored.p_visitor_hash, /^[0-9a-f]{32}$/);
+  assert.equal(stored.p_visitor_hash.includes('127.0.0.1'), false);
+
+  // Staff screens are not guest traffic.
+  res = mockResponse();
+  await analyticsHandler(req({ action: 'notify', path: '/dashboard/admin' }), res);
+  assert.equal(store.analytics_sessions.at(-1).p_path, '/internal');
+
+  // The salt is per day, so yesterday's hash cannot be matched to today's.
+  const request = { headers: { 'x-forwarded-for': '203.0.113.9' }, socket: {} };
+  assert.notEqual(visitorHash(request, '2026-12-01'), visitorHash(request, '2026-12-02'));
+  assert.equal(visitorHash(request, '2026-12-01'), visitorHash(request, '2026-12-01'));
+
+  assert.deepEqual(describeDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'), { device: 'mobile', browser: 'Safari', os: 'iOS' });
+  assert.equal(describeDevice('Mozilla/5.0 (Windows NT 10.0) Chrome/120').device, 'desktop');
+  assert.equal(describeDevice('Mozilla/5.0 (iPad; CPU OS 17_0) Safari/604.1').device, 'tablet');
+  assert.equal(referrerHost('not a url'), null);
+  assert.equal(normalisePath('relative'), '/');
+});
+
+test('only an administrator can read analytics or the audit log', async () => {
+  const previous = { username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD };
+  process.env.ADMIN_USERNAME = 'test-admin';
+  process.env.ADMIN_PASSWORD = 'fake-bootstrap-password';
+  store.admin_credentials = [];
+  try {
+    // Anonymous callers get nothing at all.
+    let res = mockResponse();
+    await analyticsHandler(req({ action: 'summary', days: 30 }), res);
+    assert.equal(res.statusCode, 403);
+    res = mockResponse();
+    await analyticsHandler(req({ action: 'audit' }), res);
+    assert.equal(res.statusCode, 403);
+
+    // A staff session, which is enough for bookings, is not enough here.
+    res = mockResponse();
+    await analyticsHandler(req({ action: 'summary' }, { authorization: 'Bearer staff-token' }), res);
+    assert.equal(res.statusCode, 403);
+
+    const login = mockResponse();
+    await adminHandler(req({ username: 'test-admin', password: process.env.ADMIN_PASSWORD }), login);
+    assert.equal(login.statusCode, 200);
+    const headers = { 'x-admin-token': login.body.sessionToken };
+    res = mockResponse();
+    await analyticsHandler(req({ action: 'summary', days: 7 }, headers), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(typeof res.body.analytics.views, 'number');
+    assert.ok(Array.isArray(res.body.recentAudit));
+
+    res = mockResponse();
+    await analyticsHandler(req({ action: 'audit', limit: 5 }, headers), res);
+    assert.equal(res.statusCode, 200);
+    assert.ok(Array.isArray(res.body.entries));
+
+    // An unknown action is rejected rather than silently treated as a read.
+    res = mockResponse();
+    await analyticsHandler(req({ action: 'drop-everything' }, headers), res);
+    assert.equal(res.statusCode, 400);
+  } finally {
+    store.admin_credentials = [];
+    for (const [key, value] of Object.entries({ ADMIN_USERNAME: previous.username, ADMIN_PASSWORD: previous.password })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test('staff edits and admin actions are written to an audit trail that redacts secrets', async () => {
+  store.audit_logs = [];
+  const created = mockResponse();
+  await createBooking(req({ ...validBooking, ...windowDates(120, 122), guest_email: 'audit@example.com' }), created);
+  const booking = created.body;
+
+  const res = mockResponse();
+  await dataHandler(req({ entity: 'Booking', action: 'update', id: booking.id, // Card payments must be verified by Paystack, so staff may only change the
+  // booking status here; the point of the test is the audit entry.
+  data: { booking_status: 'confirmed', guest_access_hash: 'should-not-appear' } }, { authorization: 'Bearer staff-token' }), res);
+  assert.equal(res.statusCode, 200);
+
+  const entry = store.audit_logs.at(-1);
+  assert.equal(entry.actor_kind, 'staff');
+  assert.equal(entry.actor_id, 'staff-user');
+  assert.equal(entry.actor_role, 'staff');
+  assert.equal(entry.action, 'update');
+  assert.equal(entry.entity, 'Booking');
+  assert.equal(entry.entity_id, booking.id);
+  assert.match(entry.summary, /booking|Royal|Audit/i);
+  // The hash never reaches the log: it is not a staff-editable field, so it is
+  // dropped before the record is written at all.
+  assert.equal(JSON.stringify(entry.changes).includes('should-not-appear'), false);
+  assert.equal(entry.changes.guest_access_hash, undefined);
+  assert.equal(entry.changes.booking_status, 'confirmed');
+  assert.ok(entry.ip, 'the request IP is recorded for accountability');
+  // Anything secret that does reach the log is redacted, not stored.
+  assert.deepEqual(redactChanges({ newPassword: 'hunter2', booking_status: 'confirmed' }), { newPassword: '[redacted]', booking_status: 'confirmed' });
+
+  // The append-only rule is enforced by the database, not by convention.
+  const migrations = await import('node:fs').then(fs => fs.readFileSync('supabase/migrations/20261207150000_visitor_analytics_and_audit_log.sql', 'utf8'));
+  assert.match(migrations, /create trigger audit_logs_no_update before update or delete/);
+  assert.match(migrations, /No public audit access/);
 });
 
 test('admin bootstrap enforces the password policy and replaces plaintext with a salted hash', async () => {

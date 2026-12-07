@@ -94,3 +94,15 @@
     line-height: 1.5rem;
   }
 }
+/* Welcome gate: the caret that blinks while the headline types itself. */
+@keyframes frensicCaret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frensic-gate * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -65,8 +65,37 @@ export function createFakeClient(store) {
         };
       },
     },
-    async rpc(name, _args) {
+    async rpc(name, args) {
       if (name === 'consume_rate_limit') return { data: true, error: null };
+      if (name === 'record_analytics_view') {
+        store.analytics_sessions ||= [];
+        store.analytics_sessions.push({ id: crypto.randomUUID(), created_at: new Date().toISOString(), day: new Date().toISOString().slice(0, 10), ...args });
+        return { data: null, error: null };
+      }
+      if (name === 'analytics_summary') {
+        const rows = store.analytics_sessions || [];
+        const daily = Object.values(rows.reduce((acc, row) => {
+          acc[row.day] ||= { day: row.day, views: 0, visitors: new Set() };
+          acc[row.day].views += 1;
+          acc[row.day].visitors.add(row.p_visitor_hash);
+          return acc;
+        }, {})).map(row => ({ day: row.day, views: row.views, visitors: row.visitors.size }));
+        return {
+          data: {
+            days: args?.p_days ?? 30,
+            views: rows.length,
+            visitors: new Set(rows.map(row => row.p_visitor_hash)).size,
+            today_views: rows.length,
+            today_visitors: new Set(rows.map(row => row.p_visitor_hash)).size,
+            mobile_share: rows.length ? Math.round((rows.filter(row => row.p_device === 'mobile').length / rows.length) * 100) : 0,
+            daily,
+            devices: [{ device: 'mobile', views: rows.filter(row => row.p_device === 'mobile').length }, { device: 'desktop', views: rows.filter(row => row.p_device === 'desktop').length }],
+            referrers: [{ referrer: 'direct', views: rows.length }],
+            top_pages: [{ path: '/', views: rows.length }],
+          },
+          error: null,
+        };
+      }
       if (name === 'booking_stats') return { data: { totalRevenue: 0, paidCount: 0, pendingCount: 0, stayCount: 0, driveCount: 0, monthly: [] }, error: null };
       return { data: null, error: null };
     },
