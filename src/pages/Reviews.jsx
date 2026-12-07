@@ -21,7 +21,7 @@ export default function Reviews() {
         eyebrow="Guests"
         title="What people say after they leave"
         intro="Every review below comes from a completed stay or rental. We read each one before it appears."
-        image="https://images.unsplash.com/photo-1590490360182-c33d57733427?w=1600"
+        image="/gallery/living.jpg"
       />
 
       {/* Testimonials */}

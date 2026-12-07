@@ -107,7 +107,7 @@ Phone: +234 704 600 7419`
       <section
         className="relative h-64 md:h-80 flex items-end pb-12"
         style={{
-          backgroundImage: 'url(https://images.unsplash.com/photo-1521791136064-7986c2920216?w=1600)',
+          backgroundImage: 'url(/gallery/stairs.jpg)',
           backgroundSize: 'cover', backgroundPosition: 'center',
         }}
       >

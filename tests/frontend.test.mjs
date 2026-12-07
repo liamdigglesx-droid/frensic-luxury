@@ -265,35 +265,55 @@ test('the 3D layers tilt towards the pointer and reset when it leaves', async ()
   window.close();
 });
 
-test('the home page is illustrated with moving photographs, not a static grid', async () => {
+test('the home page is illustrated with the property\'s own photographs', async () => {
   const fs = await import('node:fs/promises');
   const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
-  assert.match(home, /import \{ ImageMarquee, PhotoWall \} from '@\/components\/three\/PhotoWall'/, 'the gallery components are used');
-  assert.match(home, /<ImageMarquee images=\{/, 'a photograph strip runs across the page');
-  assert.match(home, /<PhotoWall columns=\{WALL\} \/>/, 'the photograph wall is rendered');
-  // Every plate needs real alternative text: a wall of empty alts is how stock
-  // galleries read as decoration rather than as the place itself.
-  const gallery = home.slice(home.indexOf('const GALLERY'), home.indexOf('const WALL'));
-  const alts = [...gallery.matchAll(/alt: '([^']*)'/g)].map(match => match[1]);
-  assert.ok(alts.length >= 8, `expected at least 8 photographs, found ${alts.length}`);
-  assert.deepEqual(alts.filter(alt => alt.trim().length < 12), [], 'every photograph has a real description');
+  const gallery = await fs.readFile('src/lib/gallery.js', 'utf8');
 
-  const component = await fs.readFile('src/components/three/PhotoWall.jsx', 'utf8');
-  // The strip repeats its own row, and the copy must not be announced twice.
-  assert.match(component, /const row = \[\.\.\.images, \.\.\.images\]/);
-  assert.match(component, /aria-hidden=\{index >= images.length/, 'the duplicated half is hidden from screen readers');
-  // It stops while the pointer is over it: a photograph should not walk away
-  // from someone looking at it.
-  assert.match(component, /group-hover:\[animation-play-state:paused\]/);
-  // And it is not a marquee at all for a reduced-motion visitor.
-  assert.match(component, /useReducedMotion\(\)/);
-  assert.match(component, /reduced \? \(/, 'reduced motion gets a static row');
+  // The photographs are the real ones, served from the site, not stock links.
+  assert.match(home, /import \{ GALLERY \} from '@\/lib\/gallery'/);
+  assert.match(home, /<GalleryCarousel shots=\{GALLERY\}/, 'the carousel is on the page');
+  assert.match(home, /<ImageMarquee images=\{GALLERY\.slice/, 'the strip uses the same photographs');
+  assert.match(home, /<PhotoWall columns=\{WALL\}/, 'the wall is still there');
+  assert.equal(/media\.base44\.com|images\.unsplash\.com/.test(home), false, 'no borrowed imagery on the home page');
 
-  const css = await fs.readFile('src/index.css', 'utf8');
-  assert.match(css, /@keyframes frensicMarquee/);
-  assert.match(css, /to \{ transform: translate3d\(-50%, 0, 0\); \}/, 'the strip slides by exactly half its width');
-  // Freezing durations alone would park the strip mid-slide.
-  assert.match(css, /animation-name: none !important;/);
+  // Every plate needs a real description: a wall of empty alts is how a
+  // gallery reads as decoration rather than as the place itself.
+  const entries = [...gallery.matchAll(/photo\('([^']+)', '([^']+)', '([^']+)'/g)]
+    .map(([, slug, , alt]) => ({ slug, alt }));
+  assert.ok(entries.length >= 18, `expected the full set of photographs, found ${entries.length}`);
+  assert.deepEqual(entries.filter(({ alt }) => alt.length < 20).map(({ slug }) => slug), [], 'every photograph has a real description');
+
+  // The files the gallery names must exist, at both sizes.
+  for (const { slug } of entries) {
+    for (const suffix of ['', '-sm']) {
+      await fs.access(`public/gallery/${slug}${suffix}.jpg`).catch(() => {
+        throw new Error(`missing photograph: public/gallery/${slug}${suffix}.jpg`);
+      });
+    }
+  }
+});
+
+test('the carousel is a carousel: it advances, it stops, it can be driven', async () => {
+  const fs = await import('node:fs/promises');
+  const source = await fs.readFile('src/components/three/GalleryCarousel.jsx', 'utf8');
+
+  // It turns on its own, but never while someone is looking at a photograph.
+  assert.match(source, /window\.setInterval/);
+  assert.match(source, /if \(reduced \|\| paused \|\| open\) return undefined/);
+  assert.match(source, /onMouseEnter=\{\(\) => setPaused\(true\)\}/);
+  // It can be driven with the keyboard.
+  assert.match(source, /event\.key === 'ArrowLeft'/);
+  assert.match(source, /event\.key === 'ArrowRight'/);
+  // And it opens the photograph full screen.
+  assert.match(source, /setOpen\(true\)/);
+  assert.match(source, /role="dialog"/);
+
+  // The stage is a real 3D strip: plates move on Z and rotate in space.
+  assert.match(source, /perspective: '1600px'/);
+  assert.match(source, /rotateY: offset \* -26/);
+  // The wrapped offset keeps the strip endless in both directions.
+  assert.match(source, /if \(offset > count \/ 2\) offset -= count/);
 });
 
 test('the phone layout keeps the hero clear of the fixed navbar and the booking bar on screen', async () => {

@@ -9,7 +9,7 @@ export const ROOMS = [
     size_sqm: 250,
     max_guests: 6,
     amenities: ['High-Speed WiFi', 'Smart TV', 'Swimming Pool', 'Netflix', 'Air Conditioning', 'Daily Housekeeping'],
-    image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/d7450e02f_generated_21bb45e6.png',
+    image_url: '/gallery/living.jpg',
   },
   {
     id: 'majestic-deluxe',
@@ -21,7 +21,7 @@ export const ROOMS = [
     size_sqm: 320,
     max_guests: 8,
     amenities: ['High-Speed WiFi', 'Smart TV', 'Rooftop Pool', 'Gourmet Kitchen', '24/7 Concierge', 'Private Terrace'],
-    image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ef518f0ee_generated_210486c6.png',
+    image_url: '/gallery/bedroom.jpg',
   },
   {
     id: 'luxe-manor',
@@ -33,7 +33,7 @@ export const ROOMS = [
     size_sqm: 450,
     max_guests: 10,
     amenities: ['High-Speed WiFi', 'Smart TV', 'Private Pool', 'Full Kitchen', 'Home Gym', 'Personal Butler', 'Private Cinema'],
-    image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/556ba3447_generated_e98d5d1f.png',
+    image_url: '/gallery/suite.jpg',
   },
 ];
 

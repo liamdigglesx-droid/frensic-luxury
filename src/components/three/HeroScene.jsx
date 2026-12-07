@@ -26,6 +26,14 @@ export default function HeroScene({ panels, children }) {
     return () => window.clearInterval(timer);
   }, [panels.length]);
 
+  // Warm the first photograph only: the rest cross-fade in behind it.
+  useEffect(() => {
+    if (!panels[0]) return undefined;
+    const image = new window.Image();
+    image.src = panels[0].src;
+    return () => { image.src = ''; };
+  }, [panels]);
+
   const scroll = useScrollProgress();
 
   useEffect(() => {

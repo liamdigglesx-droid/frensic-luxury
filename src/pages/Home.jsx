@@ -9,36 +9,28 @@ import WelcomeGate from '@/components/WelcomeGate';
 import HeroScene from '@/components/three/HeroScene';
 import LayeredImage from '@/components/three/LayeredImage';
 import { ImageMarquee, PhotoWall } from '@/components/three/PhotoWall';
+import GalleryCarousel from '@/components/three/GalleryCarousel';
+import { GALLERY } from '@/lib/gallery';
 import { chosenLocation, subscribeToLocation } from '@/lib/locations';
 import { useTilt } from '@/lib/threeD';
 
 // The hero photographs, in the order they cross-fade behind the copy.
+// The hero opens on the property itself: the court, then the living room, then
+// a bedroom. A guest should recognise the place on arrival.
 const HERO_PANELS = [
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png', label: 'suite' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/90c5b7cf8_generated_9081af89.png', label: 'apartment' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ad6539448_generated_e8ef4aa2.png', label: 'car' },
+  { src: '/gallery/front.jpg', label: 'the building' },
+  { src: '/gallery/living.jpg', label: 'the living room' },
+  { src: '/gallery/dining.jpg', label: 'the dining room' },
 ];
 
-// The photographs we actually have, used three ways: the strip that keeps the
-// page alive between sections, the wall that moves under the scroll, and the
-// frames beside the fleet list. Alt text describes the room, not the marketing.
-const GALLERY = [
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png', alt: 'The sitting room of the Royal Haven apartment', caption: 'Royal Haven' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/90c5b7cf8_generated_9081af89.png', alt: 'Bedroom of the Majestic Deluxe apartment', caption: 'Majestic Deluxe' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ad6539448_generated_e8ef4aa2.png', alt: 'A chauffeur-driven car from the Frensic fleet', caption: 'Chauffeur' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png', alt: 'The Frensic fleet parked outside the apartments', caption: 'The fleet' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/d7450e02f_generated_21bb45e6.png', alt: 'Interior of the Luxe Manor apartment', caption: 'Luxe Manor' },
-  { src: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/8930a48a6_generated_66061811.png', alt: 'A car from the fleet ready for collection', caption: 'Collection' },
-  { src: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=1200', alt: 'A furnished living room, lamps lit in the evening', caption: 'Evenings in' },
-  { src: 'https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?w=1200', alt: 'A bedroom made up with fresh linen', caption: 'Turned down' },
-];
-
-// The wall runs in four columns; each column travels at its own rate.
+// The wall runs in four columns, each travelling at its own rate as the section
+// passes. Columns alternate landscape and portrait plates so the shapes vary
+// rather than stacking four tall frames in a row.
 const WALL = [
-  [GALLERY[0], GALLERY[7]],
-  [GALLERY[1], GALLERY[2]],
-  [GALLERY[5], GALLERY[4]],
-  [GALLERY[3], GALLERY[6]],
+  [GALLERY[1], GALLERY[7]],   // living room, bathroom
+  [GALLERY[2], GALLERY[3]],   // suite, bedroom
+  [GALLERY[4], GALLERY[6]],   // dining, panelling
+  [GALLERY[9], GALLERY[11]],  // sitting corner, second bedroom
 ];
 
 export default function Home() {
@@ -196,7 +188,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
       {/* The strip. It runs edge to edge, paused on hover, and it is the one
           part of the page that keeps moving while you read the rest. */}
       <section aria-label="Photographs of the apartments and the fleet" className="pb-24">
-        <ImageMarquee images={[...GALLERY.slice(0, 4), ...GALLERY.slice(4, 6)]} seconds={52} />
+        <ImageMarquee images={GALLERY.slice(0, 10)} seconds={64} />
       </section>
 
       {/* Who we are. The photograph is layered the same way as the apartment
@@ -204,8 +196,8 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
       <section className="mx-6 mb-24 lg:mx-16">
         <div className="grid grid-cols-1 md:grid-cols-2">
           <LayeredImage
-            src="https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=1200"
-            alt="Living room of a Frensic apartment"
+            src="/gallery/dining.jpg"
+            alt="The dining room of a Frensic apartment: a marble table, six chairs and a marble feature wall"
             aspect="aspect-[4/3] md:aspect-auto md:min-h-[480px]"
             depth={20}
           />
@@ -242,8 +234,9 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
         </div>
       </section>
 
-      {/* The wall. Four columns, each travelling at a different rate as the
-          section passes, each frame tilting towards the pointer. */}
+      {/* The gallery. A coverflow carousel of the property's own photographs,
+          with a wall of the rest beneath it: the carousel is what you look at,
+          the wall is what you browse. */}
       <section className="px-6 pb-24 lg:px-16" aria-labelledby="gallery-heading">
         <div className="mx-auto max-w-7xl">
           <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
@@ -254,10 +247,16 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
               </h2>
             </div>
             <p className="max-w-sm text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              The apartments as they are handed over: made up, serviced, and ready. Nothing here is a render.
+              Nineteen photographs of the apartments in Durumi, taken as they are handed over. Nothing here is a render, and nothing is borrowed from another hotel.
             </p>
           </div>
-          <PhotoWall columns={WALL} />
+
+          <GalleryCarousel shots={GALLERY} seconds={6.5} />
+
+          <div className="mt-16">
+            <PhotoWall columns={WALL} />
+          </div>
+
           <div className="mt-10 flex flex-wrap items-center gap-4">
             <Link
               to="/rooms"
@@ -361,23 +360,25 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
         </div>
       </section>
 
-      {/* Closing strip. Four photographs, each lifting slightly out of the row
-          on hover: the last small piece of depth before the footer. */}
+      {/* Closing strip. The last four photographs, each lifting out of the row
+          on hover: the final small piece of depth before the footer. */}
       <div className="grid grid-cols-2 gap-1 px-1 pb-1 md:grid-cols-4">
-        {[
-          'https://images.unsplash.com/photo-1631049552240-59c37f38802b?w=800',
-          'https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?w=800',
-          'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ad6539448_generated_e8ef4aa2.png',
-          'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png',
-        ].map(img => (
-          <div key={img} className="group aspect-square overflow-hidden" style={{ perspective: '900px' }}>
+        {[GALLERY[3], GALLERY[5], GALLERY[6], GALLERY[11]].map(shot => (
+          <Link key={shot.src} to="/rooms" className="group relative aspect-square overflow-hidden">
             <img
-              src={img}
-              alt=""
+              src={shot.thumb}
+              alt={shot.alt}
               loading="lazy"
+              decoding="async"
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
             />
-          </div>
+            <span
+              className="absolute inset-x-0 bottom-0 p-3 text-xs opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+              style={{ background: 'linear-gradient(to top, rgba(5,5,5,0.9), transparent)', color: '#e2e2e2' }}
+            >
+              {shot.caption}
+            </span>
+          </Link>
         ))}
       </div>
     </div>
