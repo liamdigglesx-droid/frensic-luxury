@@ -18,7 +18,9 @@ export async function sendBookingEmail(client, booking, { receipt = false } = {}
 Booking: ${escapeHtml(booking.item_name || 'N/A')}<br>
 Dates: ${escapeHtml(booking.start_date)} to ${escapeHtml(booking.end_date)}<br>
 Total: ₦${Number(booking.total_amount || 0).toLocaleString('en-NG')}<br>
-Reference: ${escapeHtml(booking.payment_reference || 'N/A')}</p>
+Booking reference: ${escapeHtml(booking.booking_reference || 'N/A')}<br>
+Payment reference: ${escapeHtml(booking.payment_reference || 'N/A')}</p>
+<p>Look the reservation up at any time with the booking reference and this email address.</p>
 ${receiptUrl ? `<p><a href="${escapeHtml(receiptUrl)}">View payment receipt</a></p>` : ''}`;
   if (!receipt) await sendMail({ to: booking.guest_email, subject: `Booking Confirmed — ${booking.item_name}`, html: details });
   await sendMail({ to: BUSINESS_EMAIL, subject: receipt ? `[PAYMENT RECEIPT] ${booking.item_name}` : `[NEW BOOKING] ${booking.item_name}`, html: details });
@@ -31,7 +33,7 @@ export async function addBookingCalendarEvent(client, booking) {
   const accessToken = await getGoogleAccessToken();
   const event = {
     summary: `[BOOKED] ${booking.item_name}`,
-    description: `Guest: ${booking.guest_name}\nEmail: ${booking.guest_email}\nPhone: ${booking.guest_phone || 'N/A'}\nTotal: NGN ${Number(booking.total_amount).toLocaleString('en-NG')}\nRef: ${booking.payment_reference || 'N/A'}`,
+    description: `Guest: ${booking.guest_name}\nEmail: ${booking.guest_email}\nPhone: ${booking.guest_phone || 'N/A'}\nTotal: NGN ${Number(booking.total_amount).toLocaleString('en-NG')}\nBooking ref: ${booking.booking_reference || 'N/A'}\nPayment ref: ${booking.payment_reference || 'N/A'}`,
     start: { date: booking.start_date }, end: { date: booking.end_date },
     extendedProperties: { private: { bookingId: booking.id } },
   };
