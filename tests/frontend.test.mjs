@@ -248,3 +248,13 @@ test('Supabase email templates carry the verification code, logo, and link', asy
     assert.match(html, /href="\{\{ \.ConfirmationURL \}\}"/, `${name} must keep the confirmation link`);
   }
 });
+
+test('My Bookings surfaces pending reservations instead of hiding them', async () => {
+  const fs = await import('node:fs/promises');
+  const source = await fs.readFile('src/pages/MyBookings.jsx', 'utf8');
+  // Regression guard: filtering the list to paid bookings hid every
+  // call-to-book and bank-transfer reservation from its own guest.
+  assert.match(source, /const pending = bookings\.filter\(b => b\.payment_status !== 'paid'\)/);
+  assert.match(source, /Pending \(\$\{pending\.length\}\)/);
+  assert.match(source, /label: 'Total Bookings', value: bookings\.length/);
+});

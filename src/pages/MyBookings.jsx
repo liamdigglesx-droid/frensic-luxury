@@ -82,10 +82,14 @@ export default function MyBookings() {
   };
 
   const today = new Date();
+  // A guest must be able to see every reservation they made, not only the paid
+  // ones: card checkout is unconfigured, and call-to-book and bank-transfer
+  // reservations are confirmed by staff later. Hiding them reads as data loss.
   const paid = bookings.filter(b => b.payment_status === 'paid');
   const upcoming = paid.filter(b => new Date(b.end_date) >= today);
   const past = paid.filter(b => new Date(b.end_date) < today);
-  const displayed = tab === 'upcoming' ? upcoming : past;
+  const pending = bookings.filter(b => b.payment_status !== 'paid');
+  const displayed = tab === 'upcoming' ? upcoming : tab === 'pending' ? pending : past;
 
   return (
     <div style={{ backgroundColor: '#050505', minHeight: '100vh' }}>
@@ -129,17 +133,23 @@ export default function MyBookings() {
                 <button onClick={() => logout(false)} className="text-xs tracking-[0.2em] uppercase" style={{ color: '#aaaaaa' }}>Change Email</button>
               </div>
               <div className="grid grid-cols-3 gap-4 mb-8">
-                {[{ label: 'Total Bookings', value: paid.length }, { label: 'Upcoming', value: upcoming.length }, { label: 'Past', value: past.length }].map(({ label, value }) => (
+                {[{ label: 'Total Bookings', value: bookings.length }, { label: 'Upcoming', value: upcoming.length }, { label: 'Pending', value: pending.length }].map(({ label, value }) => (
                   <div key={label} className="p-5 text-center" style={{ backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' }}><div className="font-serif text-3xl mb-2" style={{ color: '#C9A84C' }}>{value}</div><div className="text-[10px] tracking-[0.2em] uppercase" style={{ color: '#aaaaaa' }}>{label}</div></div>
                 ))}
               </div>
+              {pending.length > 0 && (
+                <div className="mb-8 p-5" style={{ backgroundColor: 'rgba(201,168,76,0.06)', border: '1px solid rgba(201,168,76,0.25)' }}>
+                  <p className="text-xs tracking-[0.15em] uppercase mb-2" style={{ color: '#C9A84C' }}>Awaiting confirmation</p>
+                  <p className="text-sm leading-relaxed" style={{ color: '#aaaaaa' }}>Your reservation is held while we confirm payment or your call-to-book request. It will appear under Upcoming once confirmed. Any paid booking is always shown here.</p>
+                </div>
+              )}
               <div className="flex mb-8" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-                {[{ key: 'upcoming', label: `Upcoming (${upcoming.length})` }, { key: 'past', label: `Past (${past.length})` }].map(({ key, label }) => (
+                {[{ key: 'upcoming', label: `Upcoming (${upcoming.length})` }, { key: 'pending', label: `Pending (${pending.length})` }, { key: 'past', label: `Past (${past.length})` }].map(({ key, label }) => (
                   <button key={key} onClick={() => setTab(key)} className="px-6 py-3 text-xs tracking-[0.15em] uppercase" style={{ color: tab === key ? '#F9F9F9' : '#888888', borderBottom: tab === key ? '2px solid #C9A84C' : '2px solid transparent' }}>{label}</button>
                 ))}
               </div>
               {displayed.length === 0 ? (
-                <div className="text-center py-20"><div className="w-12 h-12 flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' }}>{tab === 'upcoming' ? <Clock size={20} style={{ color: '#C9A84C' }} /> : <CheckCircle size={20} style={{ color: '#C9A84C' }} />}</div><p className="text-sm" style={{ color: '#aaaaaa' }}>{tab === 'upcoming' ? 'No upcoming bookings.' : 'No past bookings yet.'}</p></div>
+                <div className="text-center py-20"><div className="w-12 h-12 flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' }}>{tab === 'upcoming' ? <Clock size={20} style={{ color: '#C9A84C' }} /> : <CheckCircle size={20} style={{ color: '#C9A84C' }} />}</div><p className="text-sm" style={{ color: '#aaaaaa' }}>{tab === 'upcoming' ? 'No upcoming bookings.' : tab === 'pending' ? 'No bookings awaiting confirmation.' : 'No past bookings yet.'}</p></div>
               ) : <div className="space-y-4">{displayed.map(booking => <BookingCard key={booking.id} booking={booking} />)}</div>}
             </>
           )}
