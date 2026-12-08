@@ -365,7 +365,9 @@ test('the home page is the welcome: photographs, the greeting, and a choice of c
   const document = window.document;
   const text = document.body.textContent;
 
-  // The greeting, in full, as the first thing on the page.
+  // The greeting, in full. The h1 carries it as one accessible name, because the
+  // white line is typed letter by letter underneath.
+  assert.equal(document.querySelector('h1').getAttribute('aria-label'), 'Welcome to Frensic Luxury Apartments');
   assert.match(document.querySelector('h1').textContent.replace(/\s+/g, ' '), /Welcome to Frensic\s*Luxury Apartments/);
   assert.match(text, /Choose your location/i);
 
@@ -681,4 +683,74 @@ test('a city that supplies its own photographs shows them, and says which city t
   assert.match(uyo, /shots=\{shots\}/);
   assert.match(uyo, /'Photographed in Uyo\.'/, 'own photographs are captioned as Uyo, not Abuja');
   assert.match(uyo, /'Photographed in Abuja\./, 'and the fallback still admits where they are from');
+});
+
+test('the welcome greeting types itself out, and the word Luxury is the colour the eye lands on', async () => {
+  const fs = await import('node:fs/promises');
+  const source = `import React from 'react'; import { createRoot } from 'react-dom/client';
+    import { MemoryRouter } from 'react-router-dom';
+    import Home from './src/pages/Home.jsx';
+    const root = createRoot(document.getElementById('root'));
+    root.render(React.createElement(MemoryRouter, null, React.createElement(Home)));`;
+  const { window, errors } = dom([]);
+  window.eval(await bundle(null, [], source));
+  await wait(300);
+  const document = window.document;
+
+  const typed = () => document.querySelector('.frensic-typed');
+  assert.ok(typed(), 'the first line is a typed element, not static text');
+  // It starts complete rather than blank: a visitor never sees an empty headline.
+  assert.equal(typed().textContent.replace(/\u200b/g, ''), 'Welcome to Frensic');
+
+  // The whole line is one element with one accessible name, so the animation
+  // cannot make a screen reader read the greeting again letter by letter.
+  const h1 = document.querySelector('h1');
+  assert.equal(h1.getAttribute('aria-label'), 'Welcome to Frensic Luxury Apartments');
+  assert.equal(document.body.textContent.match(/Welcome to Frensic/g).length, 1, 'the greeting is announced once');
+
+  // White first line, gold "Luxury", white "Apartments".
+  assert.equal(document.querySelector('.frensic-luxury').textContent, 'Luxury');
+  assert.equal(document.querySelector('.frensic-rest').textContent, 'Apartments');
+  assert.equal(document.querySelector('.frensic-typed-line').getAttribute('data-line'), 'Welcome to Frensic',
+    'the finished sentence reserves the line width, so the layout cannot jump as letters arrive');
+
+  // It erases as well as types: the count goes down and comes back.
+  const lengths = [];
+  for (let i = 0; i < 30; i++) { await wait(250); lengths.push(typed().textContent.replace(/\u200b/g, '').length); }
+  assert.ok(lengths.some(n => n < 18), 'the line erases itself');
+  assert.ok(lengths.some(n => n === 18), 'and types itself again');
+  assert.ok(lengths.some(n => n === 0), 'it clears completely before starting over');
+  assert.equal(errors.length, 0);
+  window.close();
+});
+
+test('the welcome holds still: no sideways drift, no scroll, and no motion when asked', async () => {
+  const fs = await import('node:fs/promises');
+  const css = await fs.readFile('src/index.css', 'utf8');
+  const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
+  const hook = await fs.readFile('src/hooks/useTypewriter.js', 'utf8');
+
+  // The stage is exactly one screen and swallows whatever would otherwise push
+  // it sideways. A pointer may nudge the copy by single-digit pixels at most.
+  assert.match(css, /\.frensic-stage \{[\s\S]{0,200}height: 100svh/);
+  assert.match(css, /\.frensic-stage \{[\s\S]{0,260}overflow: hidden/);
+  assert.match(css, /overscroll-behavior: none/);
+  assert.match(css, /\.frensic-caret/);
+  assert.equal(/translate3d\(-2%/.test(css), false, 'the backdrop no longer travels across the screen');
+  assert.equal(/frensicDrift/.test(home), false);
+  const lens = home.match(/const x = \(\(event\.clientX - rect\.left\) \/ rect\.width - 0\.5\) \* (\d+)/);
+  assert.ok(lens, 'the pointer lens is bounded');
+  assert.ok(Number(lens[1]) <= 16, 'the copy may not be dragged across the page');
+
+  // The gold sweep, and its resting state for a visitor who asked for no motion.
+  assert.match(css, /@keyframes frensicGoldSweep/);
+  assert.match(css, /@keyframes frensicGoldRule/);
+  assert.match(css, /prefers-reduced-motion[\s\S]{0,900}\.frensic-luxury \{[\s\S]{0,120}animation: none/);
+
+  // The typewriter stops while the tab is hidden and returns the finished line
+  // when motion is reduced.
+  assert.match(hook, /visibilitychange/);
+  assert.match(hook, /prefers-reduced-motion/);
+  assert.match(hook, /if \(reduced\) return \{ typed: text/);
+  assert.match(hook, /\[phase, count, text, reduced, paused\]/, 'every step re-arms its own timer');
 });
