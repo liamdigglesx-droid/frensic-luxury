@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { LOCATIONS, chosenLocation, chooseLocation, clearLocation, subscribeToLocation } from '@/lib/locations';
 import { GALLERY } from '@/lib/gallery';
 import { useTilt } from '@/lib/threeD';
-import { TYPED_LINE, useTypewriter } from '@/hooks/useTypewriter';
+import { useTypewriter } from '@/hooks/useTypewriter';
 
 const GOLD = '#C9A84C';
 const ease = [0.22, 1, 0.36, 1];
@@ -88,10 +88,6 @@ export default function Home() {
         {/* The stage is exactly one screen, so its spacing is set here in rem
             rather than with Tailwind's mt-* ladder: a phone that cannot fit the
             whole gesture should lose a line of prose, not the choice cards. */}
-        <p className="frensic-stage-eyebrow eyebrow" style={{ color: GOLD }}>
-          Luxury Apartments &amp; Automobile Rental
-        </p>
-
         <Greeting />
 
         <p className="frensic-stage-lede" style={{ color: '#dedede', textShadow: '0 1px 14px rgba(0,0,0,0.95)' }}>
@@ -129,50 +125,75 @@ export default function Home() {
   );
 }
 
+// The greeting, line by line, as it is written on the screen. It types in this
+// order and erases in reverse: eyebrow, then the name, then the two words that
+// say what it is. The first string is set in caps by CSS, so the typed text and
+// the rendered text are the same characters.
+const GREETING = [
+  'Luxury Apartments & Automobile Rental',
+  'Welcome to Frensic',
+  'Luxury Apartments',
+];
+
 /**
- * The greeting.
+ * The greeting, typed.
  *
- * "Welcome to Frensic" is set in white and types itself out, then erases and
- * begins again. "Luxury Apartments" is the fixed line beneath it: the word
- * Luxury is the one full-colour element on the screen, and it is kept alive by
- * a slow gold sweep and a soft bloom rather than by moving, so it reads as
- * emphasis and not as a blinking advert. The line above is given the same
- * metrics measured in caps so nothing below it jumps when the typing changes
- * its width — the block is the same size at every frame.
+ * All three lines write themselves in one continuous pass — "Welcome to
+ * Frensic" finishes before "Luxury Apartments" begins — and then the block
+ * erases from the last letter back, and starts again.
+ *
+ * The lines are in normal flow, so each one occupies its own line box and they
+ * cannot collide: the headline previously sat on top of its own second line
+ * because that line had been collapsed to reserve width. Width is not reserved
+ * here because nothing below the greeting depends on its final width.
+ *
+ * "Luxury" is the emphasised word: a rich two-tone gold with a soft bloom, not
+ * a gradient sweep. The sweep spent most of its cycle at the dark end of the
+ * ramp, which read as a brown smudge rather than as gold.
  */
 function Greeting() {
-  const { typed, caret } = useTypewriter();
+  const { visible, active, cursor } = useTypewriter(GREETING);
+  const [eyebrow, name, what] = visible;
 
   return (
     <h1
-      className="frensic-greeting font-serif"
-      // One steady accessible name. Without it a screen reader would hear the
-      // greeting again for every letter that lands, and twice over because the
-      // complete sentence is also present to reserve the width.
+      className="frensic-greeting"
+      // One steady accessible name: a screen reader should hear the greeting
+      // once, not once per letter.
       aria-label="Welcome to Frensic Luxury Apartments"
-      style={{
-        fontSize: 'clamp(2.05rem, 7.2vw, 4.6rem)',
-        fontWeight: 700,
-        letterSpacing: '-0.03em',
-        lineHeight: 1.04,
-        transform: 'translate3d(var(--lens-x, 0px), var(--lens-y, 0px), 0)',
-        transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
+      style={{ transform: 'translate3d(var(--lens-x, 0px), var(--lens-y, 0px), 0)' }}
     >
-      {/* The white line. Its width is measured from the finished sentence, so
-          the underline and the line below it never shift as letters arrive. */}
-      <span className="frensic-typed-line" data-line={TYPED_LINE} aria-hidden="true">
-        <span className="frensic-typed">
-          {typed}
-          <span className={`frensic-caret${caret ? '' : ' is-resting'}`} />
-        </span>
+      {/* The eyebrow. It is not a heading of its own: it is the first line of
+          the greeting and types as part of it. */}
+      <span className="frensic-greeting-eyebrow" aria-hidden="true">
+        {eyebrow}
+        <Cursor on={cursor && active === 0} light />
       </span>
 
-      <span className="frensic-luxury-line" aria-hidden="true">
-        <span className="frensic-luxury">Luxury</span>{' '}
-        <span className="frensic-rest">Apartments</span>
+      <span className="frensic-greeting-name" aria-hidden="true">
+        {name}
+        <Cursor on={cursor && active === 1} />
+      </span>
+
+      <span className="frensic-greeting-what" aria-hidden="true">
+        <span className="frensic-luxury">
+          {what.slice(0, Math.min(what.length, 6))}
+        </span>
+        {what.length > 6 && <span className="frensic-rest">{what.slice(6)}</span>}
+        <Cursor on={cursor && active === 2} />
       </span>
     </h1>
+  );
+}
+
+// The block cursor. It sits inline after the last character written, with no
+// margin, so the words do not shuffle sideways as it appears and disappears.
+function Cursor({ on, light = false }) {
+  return (
+    <span
+      className={`frensic-cursor${on ? '' : ' is-off'}${light ? ' is-light' : ''}`}
+      aria-hidden="true"
+    />
   );
 }
 
