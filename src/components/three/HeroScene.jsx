@@ -72,7 +72,10 @@ export default function HeroScene({ panels, children }) {
       className="frensic-motion relative flex min-h-[100svh] flex-col overflow-hidden"
       style={sceneStyle}
     >
-      {/* Plane 1: the photograph, furthest back and slowest. */}
+      {/* Plane 1: the photograph, furthest back and slowest. Rendered as real
+          <img> plates rather than CSS backgrounds, so a slow or missing file
+          degrades to whatever has already loaded instead of leaving the hero
+          as an empty dark rectangle. */}
       <div
         className="absolute inset-0"
         style={{
@@ -81,13 +84,15 @@ export default function HeroScene({ panels, children }) {
         }}
       >
         {panels.map((panel, index) => (
-          <div
+          <img
             key={panel.src}
-            className="absolute inset-0"
+            src={panel.src}
+            alt=""
+            aria-hidden="true"
+            fetchPriority={index === 0 ? 'high' : 'low'}
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
             style={{
-              backgroundImage: `url(${panel.src})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
               opacity: index === active ? 1 : 0,
               transform: index === active ? 'scale(1)' : 'scale(1.06)',
               transition: 'opacity 1600ms ease, transform 6000ms ease',
@@ -98,7 +103,7 @@ export default function HeroScene({ panels, children }) {
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(5,5,5,0.86) 0%, rgba(5,5,5,0.62) 26%, rgba(5,5,5,0.58) 54%, rgba(5,5,5,0.93) 100%)',
+              'linear-gradient(to bottom, rgba(5,5,5,0.78) 0%, rgba(5,5,5,0.42) 24%, rgba(5,5,5,0.44) 58%, rgba(5,5,5,0.92) 100%)',
           }}
         />
       </div>

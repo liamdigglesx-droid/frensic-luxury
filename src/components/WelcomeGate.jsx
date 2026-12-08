@@ -80,6 +80,9 @@ function Backdrop() {
             backgroundImage: `url(${shot.src})`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
+            // A photograph that fails to load falls back to the next one rather
+            // than leaving the first screen black.
+            backgroundColor: '#0d0d0d',
             opacity: i === index ? 1 : 0,
             transform: i === index ? 'scale(1.04)' : 'scale(1.1)',
             transition: 'opacity 2200ms ease, transform 9000ms ease',
@@ -89,7 +92,7 @@ function Backdrop() {
       {/* Two scrims: one to carry the copy, one to warm the top of the frame. */}
       <div
         className="absolute inset-0"
-        style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.72) 0%, rgba(5,5,5,0.62) 38%, rgba(5,5,5,0.94) 100%)' }}
+        style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.58) 0%, rgba(5,5,5,0.34) 40%, rgba(5,5,5,0.9) 100%)' }}
       />
       <div
         className="absolute inset-0"
@@ -187,7 +190,7 @@ export default function WelcomeGate({ onChoose }) {
             letterSpacing: '-0.03em',
             lineHeight: 1.02,
             minHeight: '2.05em',
-            textShadow: '0 4px 70px rgba(0,0,0,0.9), 0 1px 3px rgba(0,0,0,0.95)',
+            textShadow: '0 4px 70px rgba(0,0,0,0.95), 0 2px 10px rgba(0,0,0,0.95), 0 1px 3px rgba(0,0,0,0.95)',
           }}
           aria-label={WELCOME}
         >
