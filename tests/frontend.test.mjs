@@ -321,7 +321,9 @@ test('the carousel is a carousel: it advances, it stops, it can be driven', asyn
   // The welcome screen carries the property behind it, not a black rectangle.
   const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
   assert.match(home, /function Backdrop\(/, 'the home page has a photographic backdrop');
-  assert.match(home, /fontWeight: 700/, 'the greeting is set bold');
+  assert.match(home, /const GREETING = \[/, 'the greeting is the text that types itself');
+  const css = await fs.readFile('src/index.css', 'utf8');
+  assert.match(css, /\.frensic-greeting-name[\s\S]{0,400}font-weight: 700/, 'the greeting is set bold');
   assert.match(home, /GALLERY\[0\]\.src/, 'the backdrop uses the property\'s own photographs');
   // The wrapped offset keeps the strip endless in both directions.
   assert.match(source, /if \(offset > count \/ 2\) offset -= count/);
@@ -368,7 +370,7 @@ test('the home page is the welcome: photographs, the greeting, and a choice of c
   // The greeting, in full. The h1 carries it as one accessible name, because the
   // white line is typed letter by letter underneath.
   assert.equal(document.querySelector('h1').getAttribute('aria-label'), 'Welcome to Frensic Luxury Apartments');
-  assert.match(document.querySelector('h1').textContent.replace(/\s+/g, ' '), /Welcome to Frensic\s*Luxury Apartments/);
+  assert.equal(document.querySelector('h1').getAttribute('aria-label'), 'Welcome to Frensic Luxury Apartments');
   assert.match(text, /Choose your location/i);
 
   // Both cities are offered and both are choosable: Uyo opens its own services
@@ -685,8 +687,7 @@ test('a city that supplies its own photographs shows them, and says which city t
   assert.match(uyo, /'Photographed in Abuja\./, 'and the fallback still admits where they are from');
 });
 
-test('the welcome greeting types itself out, and the word Luxury is the colour the eye lands on', async () => {
-  const fs = await import('node:fs/promises');
+test('the whole welcome greeting types itself in order, and erases in reverse', async () => {
   const source = `import React from 'react'; import { createRoot } from 'react-dom/client';
     import { MemoryRouter } from 'react-router-dom';
     import Home from './src/pages/Home.jsx';
@@ -694,34 +695,78 @@ test('the welcome greeting types itself out, and the word Luxury is the colour t
     root.render(React.createElement(MemoryRouter, null, React.createElement(Home)));`;
   const { window, errors } = dom([]);
   window.eval(await bundle(null, [], source));
-  await wait(300);
+  await wait(200);
   const document = window.document;
 
-  const typed = () => document.querySelector('.frensic-typed');
-  assert.ok(typed(), 'the first line is a typed element, not static text');
-  // It starts complete rather than blank: a visitor never sees an empty headline.
-  assert.equal(typed().textContent.replace(/\u200b/g, ''), 'Welcome to Frensic');
+  const spans = () => [...document.querySelectorAll('.frensic-greeting > span')];
+  assert.equal(spans().length, 3, 'the eyebrow, the name and what it is are all typed');
+  assert.match(spans()[0].className, /frensic-greeting-eyebrow/);
+  assert.match(spans()[1].className, /frensic-greeting-name/);
+  assert.match(spans()[2].className, /frensic-greeting-what/);
 
-  // The whole line is one element with one accessible name, so the animation
-  // cannot make a screen reader read the greeting again letter by letter.
+  // Nothing is positioned over anything else. The previous build collapsed the
+  // first line to reserve its width, which drew the second line on top of it.
+  assert.equal(document.querySelectorAll('.frensic-greeting [style*="position: absolute"]').length, 0,
+    'every greeting line is in normal flow');
+  assert.equal(document.querySelectorAll('.frensic-greeting > span').length, 3);
+
   const h1 = document.querySelector('h1');
-  assert.equal(h1.getAttribute('aria-label'), 'Welcome to Frensic Luxury Apartments');
-  assert.equal(document.body.textContent.match(/Welcome to Frensic/g).length, 1, 'the greeting is announced once');
+  assert.equal(h1.getAttribute('aria-label'), 'Welcome to Frensic Luxury Apartments', 'one steady accessible name');
+  // The greeting exists once in the document. (It is typed, so at this moment it
+  // may be a prefix of itself; what must never happen is a second copy.)
+  assert.ok((document.body.textContent.match(/Welcome to Frensic/g) || []).length <= 1, 'the greeting is written once');
+  assert.equal(document.querySelectorAll('.frensic-greeting').length, 1);
 
-  // White first line, gold "Luxury", white "Apartments".
-  assert.equal(document.querySelector('.frensic-luxury').textContent, 'Luxury');
-  assert.equal(document.querySelector('.frensic-rest').textContent, 'Apartments');
-  assert.equal(document.querySelector('.frensic-typed-line').getAttribute('data-line'), 'Welcome to Frensic',
-    'the finished sentence reserves the line width, so the layout cannot jump as letters arrive');
-
-  // It erases as well as types: the count goes down and comes back.
+  // The eyebrow types first, then the name, then the last line: at no point does
+  // a later line start before an earlier one has finished.
   const lengths = [];
-  for (let i = 0; i < 30; i++) { await wait(250); lengths.push(typed().textContent.replace(/\u200b/g, '').length); }
-  assert.ok(lengths.some(n => n < 18), 'the line erases itself');
-  assert.ok(lengths.some(n => n === 18), 'and types itself again');
-  assert.ok(lengths.some(n => n === 0), 'it clears completely before starting over');
+  for (let i = 0; i < 46; i++) {
+    await wait(200);
+    // The cursor is a span of its own inside each line, so measure text only.
+    lengths.push(spans().map(span => span.textContent.replace(/\u200b/g, '').trimEnd().length));
+  }
+  const homeSource = await (await import('node:fs/promises')).readFile('src/pages/Home.jsx', 'utf8');
+  const [eyebrow, name, what] = homeSource
+    .slice(homeSource.indexOf('const GREETING = ['))
+    .slice(0, 220)
+    .match(/'([^']*)'/g).map(match => match.slice(1, -1));
+  const [eyebrowLen, nameLen, whatLen] = [eyebrow, name, what].map(text => text.length);
+  const inOrder = lengths.every(([a, b, c]) => !(a < eyebrowLen && (b > 0 || c > 0)) && !(b < nameLen && c > 0));
+  assert.ok(inOrder, 'the lines are written in reading order');
+  const progress = lengths.map(([a, b, c]) => a + b + c);
+  assert.ok(Math.max(...progress) >= eyebrowLen + nameLen + whatLen, 'the whole block is written out');
+  assert.ok(progress.some((n, i) => i > 0 && n < progress[i - 1]), 'and then erased');
   assert.equal(errors.length, 0);
   window.close();
+});
+
+test('Luxury is emphasised with a fixed metal, not a sweep that goes dark', async () => {
+  const fs = await import('node:fs/promises');
+  const css = await fs.readFile('src/index.css', 'utf8');
+  const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
+
+  // The word is split into a gold part and a white part for whichever letters
+  // are showing, so "Apartments" stays white as it types.
+  assert.match(home, /className="frensic-luxury"/);
+  assert.match(home, /className="frensic-rest"/);
+
+  const rule = css.slice(css.indexOf('.frensic-luxury {'), css.indexOf('.frensic-rest'));
+  // A fixed gradient, clipped to the glyphs.
+  assert.match(rule, /linear-gradient\(178deg/);
+  assert.match(rule, /-webkit-background-clip: text/);
+  assert.match(rule, /-webkit-text-fill-color: transparent/);
+  // No looping sweep, and no animated background-position: that is what left the
+  // word sitting at the dark end of its own ramp most of the time.
+  assert.equal(/background-position/.test(rule), false, 'the gold does not slide across the word');
+  assert.equal(/animation: frensicGoldSweep/.test(css), false, 'the sweep is gone');
+  // The only motion is a bloom on the glyphs, and it never changes their colour.
+  assert.match(rule, /animation: frensicGoldBloom/);
+  const bloom = css.slice(css.indexOf('@keyframes frensicGoldBloom'), css.indexOf('/* The cursor.'));
+  assert.match(bloom, /drop-shadow/);
+  assert.equal(/color:|background/.test(bloom), false, 'the bloom must not recolour the letters');
+
+  // The gold at the top of each glyph is genuinely gold, not a honey brown.
+  assert.match(rule, /#F5E3A6/);
 });
 
 test('the welcome holds still: no sideways drift, no scroll, and no motion when asked', async () => {
@@ -730,27 +775,26 @@ test('the welcome holds still: no sideways drift, no scroll, and no motion when 
   const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
   const hook = await fs.readFile('src/hooks/useTypewriter.js', 'utf8');
 
-  // The stage is exactly one screen and swallows whatever would otherwise push
-  // it sideways. A pointer may nudge the copy by single-digit pixels at most.
   assert.match(css, /\.frensic-stage \{[\s\S]{0,200}height: 100svh/);
   assert.match(css, /\.frensic-stage \{[\s\S]{0,260}overflow: hidden/);
   assert.match(css, /overscroll-behavior: none/);
-  assert.match(css, /\.frensic-caret/);
   assert.equal(/translate3d\(-2%/.test(css), false, 'the backdrop no longer travels across the screen');
   assert.equal(/frensicDrift/.test(home), false);
   const lens = home.match(/const x = \(\(event\.clientX - rect\.left\) \/ rect\.width - 0\.5\) \* (\d+)/);
   assert.ok(lens, 'the pointer lens is bounded');
   assert.ok(Number(lens[1]) <= 16, 'the copy may not be dragged across the page');
 
-  // The gold sweep, and its resting state for a visitor who asked for no motion.
-  assert.match(css, /@keyframes frensicGoldSweep/);
-  assert.match(css, /@keyframes frensicGoldRule/);
-  assert.match(css, /prefers-reduced-motion[\s\S]{0,900}\.frensic-luxury \{[\s\S]{0,120}animation: none/);
+  // The cursor is inline and marginless: it cannot shift the words as it blinks.
+  const cursor = css.slice(css.indexOf('.frensic-cursor {'), css.indexOf('@keyframes frensicCursor'));
+  assert.match(cursor, /display: inline-block/);
+  assert.equal(/margin-left/.test(cursor), false);
 
-  // The typewriter stops while the tab is hidden and returns the finished line
-  // when motion is reduced.
+  assert.match(css, /prefers-reduced-motion[\s\S]{0,1200}\.frensic-luxury \{[\s\S]{0,120}animation: none/);
+
+  // The typewriter parks in a hidden tab, shows everything when motion is
+  // reduced, and re-arms its timer on every step.
   assert.match(hook, /visibilitychange/);
   assert.match(hook, /prefers-reduced-motion/);
-  assert.match(hook, /if \(reduced\) return \{ typed: text/);
-  assert.match(hook, /\[phase, count, text, reduced, paused\]/, 'every step re-arms its own timer');
+  assert.match(hook, /if \(reduced\) \{[\s\S]{0,120}visible: lines\.slice\(\)/);
+  assert.match(hook, /\[phase, position, total, reduced, paused\]/, 'every step re-arms its own timer');
 });
