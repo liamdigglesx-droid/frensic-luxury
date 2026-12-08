@@ -338,6 +338,70 @@
   }
 }
 
+/* ------------------------------------------------------------ page frame */
+
+/* Nothing on the public site may be wider than the phone. One overflowing
+   element is enough to make the whole document scroll sideways, and once a
+   phone has zoomed out to fit it, everything below the first screen is drawn
+   into a strip a few hundred pixels wide with black beside it. These rules are
+   the guard against that happening again, whatever puts the overflow there.
+
+   `overflow-x: clip` rather than `hidden` because clip does not create a scroll
+   container: the fixed city bar and navbar keep tracking the window instead of
+   the clipped box. */
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  /* A phone that is rotated must not stay at the portrait zoom level. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* One long unbroken string — an address, a reference number — must wrap
+     rather than widening the document and dragging the layout sideways. */
+  overflow-wrap: break-word;
+  /* The dark background reaches under a notch instead of leaving a band. */
+  background-color: #050505;
+}
+
+.frensic-page {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Media never exceeds its column: an iframe or a wide photograph is the
+   commonest way a page ends up wider than the phone. */
+.frensic-page img,
+.frensic-page iframe,
+.frensic-page video {
+  max-width: 100%;
+}
+
+/* The hero's own clipping is what keeps the photograph plates and their
+   transforms inside the screen. It needs a width to clip against. */
+.frensic-hero {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Two grids that only divide into columns once there is room for them. The
+   previous `grid-cols-2` on the closing strip and the two-column "find us"
+   layout could each demand more width than a 360px phone has, which is exactly
+   how a page ends up zoomed out. */
+.frensic-closing-grid {
+  width: 100%;
+}
+
+@media (max-width: 26rem) {
+  .frensic-closing-grid { grid-template-columns: 1fr; }
+  .frensic-find-grid iframe { min-height: 220px; }
+}
+
 /* --------------------------------------------------------- city chrome */
 
 /* The city bar is fixed at the top of the window and the navbar is fixed below
@@ -387,6 +451,62 @@
   .frensic-hero-copy {
     padding-top: max(var(--hero-top-space), 8rem);
     padding-bottom: 1.25rem;
+  }
+}
+
+/* ------------------------------------------------------- fitting the phone */
+
+/* A portrait phone has roughly 620–700px of height in the hero before the
+   browser's own chrome. These steps trade decoration for the things that must
+   be seen: the greeting, the address, the booking bar and its button. Nothing
+   is removed — the lines simply tighten as the screen gets shorter. */
+
+/* The search bar is generous on a tall phone and cheaper on a short one. */
+.frensic-hero-copy input[type="date"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 639px) and (max-height: 820px) {
+  .frensic-hero-copy {
+    padding-top: max(var(--hero-top-space), 7.25rem);
+    padding-bottom: 0.75rem;
+  }
+  /* The greeting takes less of the screen, so the booking bar keeps its room. */
+  .frensic-hero-copy .frensic-greeting-name,
+  .frensic-hero-copy .frensic-greeting-what {
+    font-size: clamp(1.6rem, 8.2vw, 2.6rem);
+    line-height: 1.1;
+  }
+  .frensic-hero-copy h1 {
+    font-size: clamp(1.6rem, 8.2vw, 2.6rem);
+  }
+  /* The hero's own copy block: the lede and the address line. */
+  .frensic-hero-copy > p {
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+}
+
+/* A very short screen — a 5.5in phone, or any phone in landscape — drops the
+   lede and the address rather than clipping the booking button. */
+@media (max-width: 639px) and (max-height: 700px) {
+  .frensic-hero-copy > p { display: none; }
+  .frensic-hero-copy {
+    padding-top: max(var(--hero-top-space), 6.5rem);
+    padding-bottom: 0.5rem;
+  }
+}
+
+/* And where even that is tight, the date fields stack into one column so the
+   bar stays narrow rather than being cut off at the bottom edge. */
+@media (max-width: 26rem) {
+  .frensic-hero-copy .frensic-booking-grid > div {
+    padding: 0.65rem 0.75rem;
+  }
+  .frensic-hero-copy .frensic-booking-grid input[type="date"] {
+    font-size: 0.8rem;
   }
 }
 

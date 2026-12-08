@@ -3,7 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/602d336b8_Untitleddesign1.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The page is a phone layout at its own scale. Zoom is locked so a
+         double tap cannot leave the site at an odd scale with part of the
+         content off screen; viewport-fit=cover lets the dark background reach
+         under a notch or a rounded corner instead of leaving a black band. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="format-detection" content="telephone=no" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Same two families the stylesheet declares, fetched early so the first
          paint is already in the right typeface. -->

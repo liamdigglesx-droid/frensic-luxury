@@ -67,7 +67,7 @@ export default function BookingEngine() {
       {/* Inputs: two dates side by side on a phone, so the whole search bar
           fits above the fold instead of stacking into a column taller than the
           screen. */}
-      <div className="grid grid-cols-2 gap-0 sm:grid-cols-4">
+      <div className="frensic-booking-grid grid grid-cols-2 gap-0 sm:grid-cols-4">
 
         {/* Check-In */}
         <div

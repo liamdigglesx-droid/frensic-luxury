@@ -69,7 +69,7 @@ export default function HeroScene({ panels, children }) {
   return (
     <div
       ref={scene}
-      className="frensic-motion relative flex min-h-[100svh] flex-col overflow-hidden"
+      className="frensic-motion frensic-hero relative flex min-h-[100svh] flex-col overflow-hidden"
       style={sceneStyle}
     >
       {/* Plane 1: the photograph, furthest back and slowest. Rendered as real
@@ -134,6 +134,7 @@ export default function HeroScene({ panels, children }) {
 
       {/* Plane 3: the copy, closest to the viewer. */}
       <div
+        data-hero-copy
         className="frensic-hero-copy relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-5 text-center sm:px-8 sm:pb-8"
         style={{ transform: 'translate3d(calc(var(--scene-x) * 4px), calc(var(--scene-y) * 3px), 120px)' }}
       >
