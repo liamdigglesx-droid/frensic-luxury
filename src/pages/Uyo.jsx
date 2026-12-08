@@ -4,7 +4,7 @@ import { ArrowRight, Phone, MapPin, Clock, Car, Building2, BellRing, MessageSqua
 import GalleryCarousel from '@/components/three/GalleryCarousel';
 import { GALLERY } from '@/lib/gallery';
 import useCatalog from '@/hooks/useCatalog';
-import { locationAddress, locationById, locationGallery, locationMapUrl, locationOpening } from '@/lib/locations';
+import { locationAddress, locationById, locationGallery, locationMapUrl, locationOpening, locationPhotoAlt } from '@/lib/locations';
 
 const GOLD = '#C9A84C';
 const ease = [0.22, 1, 0.36, 1];
@@ -51,40 +51,74 @@ export default function Uyo() {
   const { rooms, cars, error } = useCatalog('uyo');
   const hasInventory = rooms.length > 0 || cars.length > 0;
   const opening = locationOpening(location);
-  // Until Uyo has its own photographs, the carousel shows Abuja's interiors and
-  // the caption says so. Add paths to `location.gallery` and this switches over.
+  // Uyo has one photograph of its own so far — the building on Nung Akpan
+  // Street — so the carousel shows that alongside the Abuja interiors, each
+  // captioned for where it was actually taken. Add more to the city's gallery
+  // and they join the front of this list with no change here.
   const ownPhotos = locationGallery(location);
-  const shots = ownPhotos.length
-    ? ownPhotos.map(src => ({ src, thumb: src, alt: 'A Frensic apartment in Uyo', caption: 'Uyo' }))
-    : GALLERY;
+  const ownShots = ownPhotos.map((src) => {
+    const { caption, alt } = locationPhotoAlt(location, src);
+    return { src, thumb: src.replace(/\.jpg$/, '-sm.jpg'), alt, caption };
+  });
+  const shots = [...ownShots, ...GALLERY];
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Masthead. The photographs are of the Abuja property until Uyo's own
-          arrive, and the caption says so. */}
-      <section
-        className="relative flex min-h-[48vh] items-end overflow-hidden pb-12 pt-32"
-        style={{ backgroundImage: `url(${ownPhotos[0] || '/gallery/front.jpg'})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
-      >
+      {/* Masthead. The building on Nung Akpan Street, which is the one picture
+          of Uyo that exists so far.
+
+          The photograph is portrait and the building sits in its middle third,
+          so a full-bleed banner cropped to the letterbox would show a band of
+          facade with the roof and the gate cut off. On a phone it is shown as a
+          framed plate beside the words instead; from a tablet up there is room
+          for it to run full width behind them. */}
+      <section className="relative overflow-hidden px-5 pb-12 lg:px-0" style={{ paddingTop: 'var(--hero-top-space, 7rem)' }}>
         <div
-          className="absolute inset-0"
-          style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.74) 0%, rgba(5,5,5,0.55) 40%, rgba(5,5,5,0.97) 100%)' }}
-        />
-        <div className="relative z-10 mx-auto w-full max-w-6xl px-6 lg:px-16">
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease }}>
-            <p className="eyebrow mb-3" style={{ color: GOLD }}>
-              {location.region} · {opening.headline || 'Opening soon'}
-            </p>
-            <h1
-              className="font-serif font-light"
-              style={{ color: '#FFFFFF', fontSize: 'clamp(2rem, 5.4vw, 3.6rem)', letterSpacing: '-0.02em', lineHeight: 1.05 }}
-            >
-              Frensic Uyo
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed" style={{ color: '#c8c8c8' }}>
-              {opening.note || 'Opening soon.'}
-            </p>
-          </motion.div>
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 hidden lg:block"
+          style={{
+            backgroundImage: `url(${ownPhotos[0] || '/gallery/front.jpg'})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center 42%',
+          }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.80) 0%, rgba(5,5,5,0.62) 40%, rgba(5,5,5,0.97) 100%)' }}
+          />
+        </div>
+
+        <div
+          className="relative z-10 mx-auto grid w-full max-w-6xl items-end gap-7 lg:px-16 lg:pt-24 lg:pb-12"
+        >
+          {/* The photograph, on the phone, in its own frame. */}
+          {ownPhotos[0] && (
+            <img
+              src={ownPhotos[0]}
+              alt={locationPhotoAlt(location, ownPhotos[0]).alt}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              className="h-[42vh] w-full object-cover lg:hidden"
+              style={{ objectPosition: 'center 45%' }}
+            />
+          )}
+          <div className="lg:max-w-2xl">
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease }}>
+              <p className="eyebrow mb-3" style={{ color: GOLD }}>
+                {location.region} · {opening.headline || 'Opening soon'}
+              </p>
+              <h1
+                className="font-serif font-light"
+                style={{ color: '#FFFFFF', fontSize: 'clamp(2rem, 5.4vw, 3.6rem)', letterSpacing: '-0.02em', lineHeight: 1.05 }}
+              >
+                Frensic Uyo
+              </h1>
+              <p className="mt-4 max-w-xl text-base leading-relaxed" style={{ color: '#c8c8c8' }}>
+                {opening.note || 'Opening soon.'}
+              </p>
+            </motion.div>
+          </div>
         </div>
       </section>
 
@@ -189,7 +223,7 @@ export default function Uyo() {
             </div>
             <p className="max-w-xs text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
               {ownPhotos.length
-                ? 'Photographed in Uyo.'
+                ? 'The first is the building on Nung Akpan Street. The interiors are Abuja\'s until the Uyo rooms are photographed.'
                 : 'Photographed in Abuja. The Uyo apartments are being furnished to the same standard.'}
             </p>
           </div>

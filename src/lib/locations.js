@@ -79,10 +79,21 @@ export const LOCATIONS = [
       firstStays: 'Dates to be announced',
       rates: 'On request',
     },
-    // Photographs of a city's own rooms go here, in the order they should be
-    // shown. Empty means the page shows the Abuja interiors under an honest
-    // caption; fill it in and Uyo shows its own pictures instead.
-    gallery: [],
+    // The city's own photographs, in the order they should be shown. The first
+    // is the building itself, photographed at Nung Akpan Street: it is the
+    // first thing a visitor to Uyo sees, and the only honest answer to "what
+    // does the place look like". Add the interiors to this list as they are
+    // taken, and every page that shows Uyo picks them up.
+    gallery: ['/gallery/uyo-front.jpg'],
+    // The caption and description for each of those photographs, keyed by file.
+    // A picture is described here rather than in the component so the wording
+    // can be corrected without touching any layout.
+    galleryAlt: {
+      '/gallery/uyo-front.jpg': {
+        caption: 'The building at Nung Akpan Street',
+        alt: 'The four-storey Frensic Luxury Apartments building in Uyo, painted pale blue and yellow with a curved blue-glass stair tower and the name standing in letters down the facade',
+      },
+    },
   },
 ];
 
@@ -106,6 +117,15 @@ export function locationOpening(location) {
 // A city's own photographs, if it has supplied any.
 export function locationGallery(location) {
   return Array.isArray(location?.gallery) ? location.gallery : [];
+}
+
+// How to describe one of a city's photographs. Falls back to a plain, true
+// description rather than leaving an empty alt: a photograph nobody can see is
+// still a photograph that has to be described.
+export function locationPhotoAlt(location, src) {
+  const described = location?.galleryAlt?.[src];
+  if (described) return described;
+  return { caption: `Frensic ${location?.name || ''}`.trim(), alt: `A Frensic apartment in ${location?.name || 'Nigeria'}` };
 }
 
 // The nearest landmark, for the visitor who knows the road but not the number.

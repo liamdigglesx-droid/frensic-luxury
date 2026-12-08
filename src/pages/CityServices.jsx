@@ -10,8 +10,12 @@ import LayeredImage from '@/components/three/LayeredImage';
 import { ImageMarquee, PhotoWall } from '@/components/three/PhotoWall';
 import GalleryCarousel from '@/components/three/GalleryCarousel';
 import { GALLERY } from '@/lib/gallery';
-import { clearLocation, locationAddress, locationById, locationGallery, locationLandmark, locationMapUrl } from '@/lib/locations';
+import { clearLocation, locationAddress, locationById, locationGallery, locationLandmark, locationMapUrl, locationPhotoAlt } from '@/lib/locations';
 import { useTilt } from '@/lib/threeD';
+
+// The interiors that belong to the Abuja property, kept apart from any city's
+// own photographs so a page can say which is which.
+const ABUJA_INTERIORS = GALLERY.slice(1);
 
 // The hero photographs, in the order they cross-fade behind the copy. A city
 // that supplies its own photographs in `location.gallery` uses those instead,
@@ -49,7 +53,12 @@ export default function CityServices({ location: locationId = 'abuja' }) {
   const [activeFaq, setActiveFaq] = useState(null);
   const navigate = useNavigate();
   const location = locationById(locationId);
-  const ownPhotos = locationGallery(locationId ? location : null).map(src => ({ src, label: location.name }));
+  // The city's own photographs, each described by the city config. Uyo has the
+  // building so far; Abuja's own gallery is the shared nineteen.
+  const ownShots = locationGallery(location).map((src) => {
+    const { caption, alt } = locationPhotoAlt(location, src);
+    return { src, thumb: src.replace(/\.jpg$/, '-sm.jpg'), caption, alt };
+  });
   const isLive = Boolean(location?.available);
   const bookable = Boolean(location?.bookable);
 
@@ -64,9 +73,9 @@ export default function CityServices({ location: locationId = 'abuja' }) {
     <div style={{ backgroundColor: '#050505' }}>
       <CityBar location={location} isLive={isLive} onSwitch={switchLocation} />
       <HomePage
-        heroPanels={ownPhotos.length >= 2 ? ownPhotos.slice(0, 3) : ABUJA_HERO_PANELS}
-        gallery={ownPhotos.length ? ownPhotos.map(photo => ({ src: photo.src, thumb: photo.src, alt: `${location.name}`, caption: location.name })) : GALLERY}
-        hasOwnPhotos={ownPhotos.length > 0}
+        heroPanels={ownShots.length ? ownShots.slice(0, 3).map(shot => ({ src: shot.src, label: shot.caption })) : ABUJA_HERO_PANELS}
+        gallery={ownShots}
+        hasOwnPhotos={ownShots.length > 0}
         rooms={ROOMS}
         activeFaq={activeFaq}
         setActiveFaq={setActiveFaq}
@@ -329,12 +338,14 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable, h
             </div>
             <p className="max-w-sm text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
               {hasOwnPhotos
-                ? `Photographs of the ${location.name} apartments, nothing staged and nothing borrowed from another hotel.`
+                ? gallery.length === 1
+                  ? 'The building itself, photographed on the street. The interiors that follow are the Abuja apartments, shown for the standard the Uyo rooms are being finished to.'
+                  : `Photographs of the ${location.name} property, nothing staged and nothing borrowed from another hotel.`
                 : 'Nineteen photographs of the apartments in Durumi, taken as they are handed over. Nothing here is a render, and nothing is borrowed from another hotel.'}
             </p>
           </div>
 
-          <GalleryCarousel shots={gallery} seconds={6.5} />
+          <GalleryCarousel shots={hasOwnPhotos ? [...gallery, ...ABUJA_INTERIORS] : gallery} seconds={6.5} />
 
           <div className="mt-16">
             <PhotoWall columns={wall} />
