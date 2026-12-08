@@ -464,7 +464,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable, h
               Open in Google Maps <ArrowRight size={13} />
             </a>
           </div>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-5">
+          <div className="frensic-find-grid grid grid-cols-1 gap-3 lg:grid-cols-5">
             <div className="flex flex-col gap-3 lg:col-span-2">
               <div className="p-6" style={{ border: '1px solid rgba(255,255,255,0.08)', backgroundColor: '#080808' }}>
                 <p className="eyebrow mb-3" style={{ color: '#8a8a8a' }}>Address</p>
@@ -500,7 +500,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable, h
 
       {/* Closing strip. The last four photographs, each lifting out of the row
           on hover: the final small piece of depth before the footer. */}
-      <div className="grid grid-cols-2 gap-1 px-1 pb-1 md:grid-cols-4">
+      <div className="frensic-closing-grid grid grid-cols-2 gap-1 px-1 pb-1 md:grid-cols-4">
         {closing.map(shot => (
           <Link key={shot.src} to="/rooms" className="group relative aspect-square overflow-hidden">
             <img

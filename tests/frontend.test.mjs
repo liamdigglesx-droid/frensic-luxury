@@ -835,3 +835,45 @@ test('the city bar, the navbar and the hero stack without overlapping', async ()
   assert.match(nav, /className="frensic-mobile-menu fixed inset-0 z-40 flex flex-col"/);
   assert.equal(/className="fixed inset-0 z-40 flex flex-col pt-20"/.test(nav), false, 'the menu no longer guesses its offset');
 });
+
+test('the phone view is locked to the screen, on both axes', async () => {
+  const fs = await import('node:fs/promises');
+  const html = await fs.readFile('index.html', 'utf8');
+  const css = await fs.readFile('src/index.css', 'utf8');
+  const layout = await fs.readFile('src/components/Layout.jsx', 'utf8');
+  const hero = await fs.readFile('src/components/three/HeroScene.jsx', 'utf8');
+
+  // Zoom is locked: a phone cannot be double-tapped into a scale at which part
+  // of the page sits off screen and the rest is drawn into a narrow strip.
+  assert.match(html, /content="width=device-width, initial-scale=1\.0, maximum-scale=1\.0, user-scalable=no/);
+  // The dark background reaches under a notch rather than leaving a band.
+  assert.match(html, /viewport-fit=cover/);
+
+  // One overflowing element is enough to make the document scroll sideways and
+  // be zoomed out to fit it. The frame clips that, everywhere it can start.
+  assert.match(css, /html,\s*\nbody,\s*\n#root \{[\s\S]{0,140}overflow-x: clip/);
+  assert.match(css, /\.frensic-page \{[\s\S]{0,140}overflow-x: clip/);
+  assert.match(layout, /public-site frensic-page min-h-screen/);
+  assert.match(hero, /frensic-hero/);
+  assert.match(css, /\.frensic-hero \{[\s\S]{0,120}max-width: 100%/);
+
+  // No fixed pixel width for the page: a hard-coded width is what makes a phone
+  // shrink everything to fit it.
+  assert.equal(/(^|\n)\s*(#root|\.frensic-page|\.public-site)[^{]*\{[^}]*width:\s*\d{3}px/.test(css), false);
+
+  // Grids that would otherwise demand more width than the screen.
+  assert.match(css, /@media \(max-width: 26rem\) \{[\s\S]{0,120}\.frensic-closing-grid \{ grid-template-columns: 1fr; \}/);
+  assert.match(css, /@media \(max-width: 26rem\) \{[\s\S]{0,300}\.frensic-booking-grid/);
+
+  // And nothing is clipped away vertically: the hero gives up decoration, not
+  // the booking button, as the screen gets shorter.
+  assert.match(css, /@media \(max-width: 639px\) and \(max-height: 820px\)/);
+  assert.match(css, /@media \(max-width: 639px\) and \(max-height: 700px\)[\s\S]{0,160}\.frensic-hero-copy > p \{ display: none; \}/);
+  assert.equal(/\.frensic-hero-copy[^{]*\{[^}]*overflow:\s*hidden/.test(css), false, 'the hero copy is never clipped');
+
+  // The booking bar still spans the full width of a phone instead of shrinking
+  // to a column: its fields may reflow but its container may not narrow.
+  const engine = await fs.readFile('src/components/BookingEngine.jsx', 'utf8');
+  assert.match(engine, /frensic-booking-grid grid grid-cols-2 gap-0 sm:grid-cols-4/);
+  assert.equal(/max-w-\[\d+px\]/.test(engine), false);
+});
