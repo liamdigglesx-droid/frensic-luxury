@@ -1,10 +1,12 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Phone, MapPin, Clock, Car, Building2, BellRing, MessageSquare, CalendarClock } from 'lucide-react';
 import GalleryCarousel from '@/components/three/GalleryCarousel';
+import HeroScene from '@/components/three/HeroScene';
+import CityBar from '@/components/CityBar';
 import { GALLERY } from '@/lib/gallery';
 import useCatalog from '@/hooks/useCatalog';
-import { locationAddress, locationById, locationGallery, locationMapUrl, locationOpening, locationPhotoAlt } from '@/lib/locations';
+import { clearLocation, locationAddress, locationById, locationGallery, locationMapUrl, locationOpening, locationPhotoAlt } from '@/lib/locations';
 
 const GOLD = '#C9A84C';
 const ease = [0.22, 1, 0.36, 1];
@@ -45,6 +47,18 @@ const SERVICES = [
  * is coming, and takes names.
  */
 export default function Uyo() {
+  return <UyoPage />;
+}
+
+/** The Uyo page, on the same mechanism as Abuja: a city bar that says where you
+ *  are and offers the way back, and a hero of cross-fading photographs under a
+ *  black overlay with the write-up on the front. */
+function UyoPage() {
+  const navigate = useNavigate();
+  const switchLocation = () => {
+    clearLocation();
+    navigate('/', { replace: true });
+  };
   const location = locationById('uyo');
   // Same hook as the Abuja page, scoped to this city. It returns nothing today,
   // because no room or car is assigned to Uyo yet.
@@ -61,66 +75,72 @@ export default function Uyo() {
     return { src, thumb: src.replace(/\.jpg$/, '-sm.jpg'), alt, caption };
   });
   const shots = [...ownShots, ...GALLERY];
+  // The hero runs on the same three planes as Abuja. Uyo's own building leads;
+  // the interiors behind it are the Abuja apartments, which is what the page
+  // says in the caption below the gallery.
+  const heroPanels = [
+    ...ownShots.map(shot => ({ src: shot.src, label: shot.caption })),
+    { src: GALLERY[1].src, label: GALLERY[1].caption },
+    { src: GALLERY[2].src, label: GALLERY[2].caption },
+  ].slice(0, 3);
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Masthead. The building on Nung Akpan Street, which is the one picture
-          of Uyo that exists so far.
+      <CityBar location={location} isLive={false} onSwitch={switchLocation} />
 
-          The photograph is portrait and the building sits in its middle third,
-          so a full-bleed banner cropped to the letterbox would show a band of
-          facade with the roof and the gate cut off. On a phone it is shown as a
-          framed plate beside the words instead; from a tablet up there is room
-          for it to run full width behind them. */}
-      <section className="relative overflow-hidden px-5 pb-12 lg:px-0" style={{ paddingTop: 'var(--hero-top-space, 7rem)' }}>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden lg:block"
-          style={{
-            backgroundImage: `url(${ownPhotos[0] || '/gallery/front.jpg'})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center 42%',
-          }}
+      {/* The hero, on the same mechanism as Abuja: the property's photographs
+          cross-fading behind a black overlay, the write-up on the front, and a
+          notice in place of the search bar because Uyo cannot take a booking
+          yet. The building on Nung Akpan Street is the first panel; the Abuja
+          interiors follow it, captioned where it matters. */}
+      <HeroScene panels={heroPanels} position="center 45%">
+        <motion.div
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.9, ease }}
+          className="w-full max-w-3xl"
         >
-          <div
-            className="absolute inset-0"
-            style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.80) 0%, rgba(5,5,5,0.62) 40%, rgba(5,5,5,0.97) 100%)' }}
-          />
-        </div>
+          <p className="eyebrow mb-4 sm:mb-5" style={{ color: GOLD }}>
+            {location.region} · {opening.headline || 'Opening soon'}
+          </p>
+          <h1
+            className="font-serif"
+            style={{
+              color: '#FFFFFF',
+              fontSize: 'clamp(2.35rem, 9.2vw, 6rem)',
+              fontWeight: 600,
+              lineHeight: 1.02,
+              letterSpacing: '-0.03em',
+              textShadow: '0 3px 60px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)',
+            }}
+          >
+            Frensic Uyo
+          </h1>
+          <p
+            className="mx-auto mt-5 max-w-xl text-[1rem] leading-relaxed sm:mt-6 sm:text-[1.05rem] [@media(max-height:640px)]:hidden"
+            style={{ color: '#e2e2e2', textShadow: '0 1px 14px rgba(0,0,0,0.9)' }}
+          >
+            {opening.note}
+          </p>
+          <p
+            className="mx-auto mt-4 flex items-center justify-center gap-2 text-sm [@media(max-height:640px)]:hidden"
+            style={{ color: '#d8d0b8', textShadow: '0 1px 14px rgba(0,0,0,0.9)' }}
+          >
+            <MapPin size={13} style={{ color: GOLD, flexShrink: 0 }} />
+            {locationAddress(location)}
+          </p>
+        </motion.div>
 
-        <div
-          className="relative z-10 mx-auto grid w-full max-w-6xl items-end gap-7 lg:px-16 lg:pt-24 lg:pb-12"
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.9, delay: 0.25, ease }}
+          className="mt-6 w-full sm:mt-10"
+          style={{ transform: 'translateZ(60px)' }}
         >
-          {/* The photograph, on the phone, in its own frame. */}
-          {ownPhotos[0] && (
-            <img
-              src={ownPhotos[0]}
-              alt={locationPhotoAlt(location, ownPhotos[0]).alt}
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-              className="h-[42vh] w-full object-cover lg:hidden"
-              style={{ objectPosition: 'center 45%' }}
-            />
-          )}
-          <div className="lg:max-w-2xl">
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease }}>
-              <p className="eyebrow mb-3" style={{ color: GOLD }}>
-                {location.region} · {opening.headline || 'Opening soon'}
-              </p>
-              <h1
-                className="font-serif font-light"
-                style={{ color: '#FFFFFF', fontSize: 'clamp(2rem, 5.4vw, 3.6rem)', letterSpacing: '-0.02em', lineHeight: 1.05 }}
-              >
-                Frensic Uyo
-              </h1>
-              <p className="mt-4 max-w-xl text-base leading-relaxed" style={{ color: '#c8c8c8' }}>
-                {opening.note || 'Opening soon.'}
-              </p>
-            </motion.div>
-          </div>
-        </div>
-      </section>
+          <OpeningNotice location={location} />
+        </motion.div>
+      </HeroScene>
 
       {/* The city's own details, from the one place they are kept. */}
       <section className="px-6 py-14 lg:px-16">
@@ -261,6 +281,35 @@ export default function Uyo() {
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+/**
+ * What stands where Abuja's search bar stands. Uyo cannot take a booking, so
+ * the most useful thing on the front of the hero is a number and a promise,
+ * not a date picker that would refuse every date.
+ */
+function OpeningNotice({ location }) {
+  const number = (location?.phone?.[0] || '+2348037068065');
+  return (
+    <div
+      className="flex flex-col items-start gap-4 p-6 text-left sm:flex-row sm:items-center sm:justify-between"
+      style={{ backgroundColor: 'rgba(5,5,5,0.86)', border: '1px solid rgba(201,168,76,0.28)', backdropFilter: 'blur(20px)' }}
+    >
+      <div>
+        <p className="eyebrow mb-2" style={{ color: GOLD }}>Not taking bookings yet</p>
+        <p className="text-sm leading-relaxed" style={{ color: '#c4c4c4' }}>
+          The address is confirmed and the apartments are being furnished. Leave your number and we will call you before we publish dates.
+        </p>
+      </div>
+      <a
+        href={`tel:${number.replace(/\s/g, '')}`}
+        className="inline-flex h-12 flex-shrink-0 items-center gap-2 px-7 text-sm font-medium"
+        style={{ backgroundColor: GOLD, color: '#050505' }}
+      >
+        <Phone size={14} /> Call us
+      </a>
     </div>
   );
 }
