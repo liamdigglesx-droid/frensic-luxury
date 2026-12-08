@@ -268,14 +268,15 @@ test('the 3D layers tilt towards the pointer and reset when it leaves', async ()
 test('the home page is illustrated with the property\'s own photographs', async () => {
   const fs = await import('node:fs/promises');
   const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
   const gallery = await fs.readFile('src/lib/gallery.js', 'utf8');
 
   // The photographs are the real ones, served from the site, not stock links.
   assert.match(home, /import \{ GALLERY \} from '@\/lib\/gallery'/);
-  assert.match(home, /<GalleryCarousel shots=\{GALLERY\}/, 'the carousel is on the page');
-  assert.match(home, /<ImageMarquee images=\{GALLERY\.slice/, 'the strip uses the same photographs');
-  assert.match(home, /<PhotoWall columns=\{WALL\}/, 'the wall is still there');
-  assert.equal(/media\.base44\.com|images\.unsplash\.com/.test(home), false, 'no borrowed imagery on the home page');
+  assert.match(city, /<GalleryCarousel shots=\{GALLERY\}/, 'the carousel is on the services page');
+  assert.match(city, /<ImageMarquee images=\{GALLERY\.slice/, 'the strip uses the same photographs');
+  assert.match(city, /<PhotoWall columns=\{WALL\}/, 'the wall is still there');
+  assert.equal(/media\.base44\.com|images\.unsplash\.com/.test(home + city), false, 'no borrowed imagery');
 
   // Every plate needs a real description: a wall of empty alts is how a
   // gallery reads as decoration rather than as the place itself.
@@ -317,11 +318,11 @@ test('the carousel is a carousel: it advances, it stops, it can be driven', asyn
   // painted in DOM order. Depth must be expressed as stacking order instead.
   assert.equal(/filter: offset === 0/.test(source), false, 'no filter on the plates');
   assert.match(source, /zIndex: distance === 0 \? 30 : 20 - distance/);
-  // The greeting screen carries the property behind it, not a black rectangle.
-  const gate = await fs.readFile('src/components/WelcomeGate.jsx', 'utf8');
-  assert.match(gate, /function Backdrop\(\)/, 'the gate has a photographic backdrop');
-  assert.match(gate, /fontWeight: 700/, 'the greeting is set bold');
-  assert.match(gate, /GALLERY\[1\]\.src/, 'the backdrop uses the property\'s own photographs');
+  // The welcome screen carries the property behind it, not a black rectangle.
+  const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
+  assert.match(home, /function Backdrop\(/, 'the home page has a photographic backdrop');
+  assert.match(home, /fontWeight: 700/, 'the greeting is set bold');
+  assert.match(home, /GALLERY\[0\]\.src/, 'the backdrop uses the property\'s own photographs');
   // The wrapped offset keeps the strip endless in both directions.
   assert.match(source, /if \(offset > count \/ 2\) offset -= count/);
 });
@@ -352,34 +353,72 @@ test('the phone layout keeps the hero clear of the fixed navbar and the booking 
   assert.match(nav, /linear-gradient\(to bottom, rgba\(5,5,5,0\.72\)/);
 });
 
-test('the home page opens on the welcome gate, types the greeting, and offers a location', async () => {
-  // The gate must not wait for the catalog request or for the router: a guest
-  // who lands on the site sees the invitation immediately.
-  const source = `import React from 'react'; import { createRoot } from 'react-dom/client'; import WelcomeGate from './src/components/WelcomeGate.jsx';
-    const root = createRoot(document.getElementById('root')); root.render(React.createElement(WelcomeGate, { onChoose() { globalThis.__chose = true; } }));`;
+test('the home page is the welcome: photographs, the greeting, and a choice of city', async () => {
+  const source = `import React from 'react'; import { createRoot } from 'react-dom/client';
+    import { MemoryRouter } from 'react-router-dom';
+    import Home from './src/pages/Home.jsx';
+    const root = createRoot(document.getElementById('root'));
+    root.render(React.createElement(MemoryRouter, null, React.createElement(Home)));`;
   const { window, errors } = dom([]);
   window.eval(await bundle(null, [], source));
-  await wait(150);
+  await wait(300);
   const document = window.document;
-  // Nothing but the invitation and the location choice — no hero, no booking form.
   const text = document.body.textContent;
+
+  // The greeting, in full, as the first thing on the page.
+  assert.match(document.querySelector('h1').textContent.replace(/\s+/g, ' '), /Welcome to Frensic\s*Luxury Apartments/);
   assert.match(text, /Choose your location/i);
-  assert.ok(document.querySelector('[aria-label="Choose Abuja"]'));
-  assert.ok(document.querySelector('[aria-label="Choose Uyo"]'));
-  assert.equal(document.querySelector('[aria-label="Choose Uyo"]').disabled, true, 'Uyo cannot be booked before its details are confirmed');
-  const headline = document.querySelector('h1').getAttribute('aria-label');
-  assert.equal(headline, 'Welcome to Frensic Luxury Apartments');
-  // The greeting types itself in: partial text early, complete text later.
-  const typed = () => document.querySelector('h1 span[aria-hidden="true"]').textContent;
-  assert.ok(typed().length < headline.length, 'the greeting starts partially typed');
-  await wait(2600);
-  assert.ok(typed().length > 10);
-  document.querySelector('[aria-label="Choose Abuja"]').click();
-  await wait(700);
-  assert.equal(window.sessionStorage.getItem('frensic_location'), 'abuja');
-  assert.equal(window.__chose, true, 'the chosen location is handed back to the home page');
-  assert.deepEqual(errors.filter(error => !/Could not parse CSS|not implemented/i.test(String(error))), []);
+
+  // Both cities are offered and both are choosable: Uyo opens its own services
+  // page, it simply cannot take a booking yet.
+  const abuja = document.querySelector('[aria-label="Choose Abuja"]');
+  const uyo = document.querySelector('[aria-label="Choose Uyo"]');
+  assert.ok(abuja, 'Abuja can be chosen');
+  assert.ok(uyo, 'Uyo can be chosen');
+  assert.equal(uyo.disabled, false, 'Uyo is selectable so its services can be seen');
+
+  // The photographs are behind the greeting on a black overlay, not a flat wash.
+  const images = [...document.querySelectorAll('img')].map(img => img.getAttribute('src'));
+  assert.ok(images.some(src => /\/gallery\/.*\.jpg/.test(src)), 'the backdrop uses the property\'s photographs');
+  assert.match(document.body.innerHTML, /rgba\(5,5,5,0\.90\)/, 'the overlay is a scrim over the pictures');
+
+  abuja.click();
+  await wait(600);
+  assert.equal(window.sessionStorage.getItem('frensic_location'), 'abuja', 'the choice is remembered');
+
+  assert.deepEqual(errors.filter(error => !/Could not parse CSS|not implemented|not wrapped in act/i.test(String(error))), []);
   window.close();
+});
+
+test('each city shows its own services, and only a bookable city quotes prices', async () => {
+  const fs = await import('node:fs/promises');
+  const app = await fs.readFile('src/App.jsx', 'utf8');
+  assert.match(app, /<Route path="\/abuja" element=\{<Abuja location="abuja" \/>\} \/>/);
+  assert.match(app, /<Route path="\/uyo" element=\{<Uyo \/>\} \/>/);
+  assert.equal(/WelcomeGate/.test(app), false, 'the gate is gone: the home page is the welcome');
+
+  const { LOCATIONS } = await import('../src/lib/locations.js');
+  const abuja = LOCATIONS.find(item => item.id === 'abuja');
+  const uyo = LOCATIONS.find(item => item.id === 'uyo');
+  assert.equal(abuja.bookable, true);
+  assert.equal(uyo.available, true, 'Uyo can be viewed');
+  assert.equal(uyo.bookable, false, 'Uyo cannot take bookings before its address and rates are confirmed');
+
+  // The shared city page must gate every price and every booking link.
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  assert.match(city, /bookable \? `₦\$\{room\.price_per_night\.toLocaleString\(\)\}` : 'On request'/, 'unbookable cities do not quote a rate');
+  assert.match(city, /bookable \? `\/book\?type=stay&room=\$\{room\.id\}` : '\/contact'/, 'unbookable cities send enquiries to Contact');
+  assert.match(city, /\{bookable \? <BookingEngine \/> : <UyoNotice \/>\}/, 'no date search where dates are unconfirmed');
+
+  // Uyo's own page must not invent an address, a rate, or a date.
+  const uyoPage = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
+  assert.match(uyoPage, /To be confirmed/);
+  assert.match(uyoPage, /Dates to be announced/);
+  assert.equal(/₦\s?\d{3}/.test(uyoPage), false, 'Uyo quotes no price');
+  assert.match(uyoPage, /Photographed in Abuja/, 'the photographs are not passed off as Uyo');
+  // "Home" in the footer and navbar returns to the choice.
+  const nav = await fs.readFile('src/components/Navbar.jsx', 'utf8');
+  assert.match(nav, /\{ label: 'Home', path: '\/' \}/);
 });
 
 test('the location gate can never trap a visitor when storage is unavailable', async () => {
@@ -405,7 +444,7 @@ test('the location gate can never trap a visitor when storage is unavailable', a
   window.close();
 });
 
-test('a remembered location is honoured, and an unavailable one is refused', async () => {
+test('a remembered location is honoured, and an unknown one is refused', async () => {
   const { window } = dom([]);
   globalThis.window = window;
   globalThis.sessionStorage = window.sessionStorage;
@@ -414,10 +453,13 @@ test('a remembered location is honoured, and an unavailable one is refused', asy
   assert.equal(chosenLocation()?.name, 'Abuja');
   clearLocation();
   assert.equal(chosenLocation(), null);
-  // Uyo is listed for completeness but cannot be selected until its details exist.
-  assert.equal(LOCATIONS.find(location => location.id === 'uyo').available, false);
-  assert.equal(chooseLocation('uyo'), null);
-  assert.equal(chosenLocation(), null);
+  // Uyo can now be chosen so its services can be seen, but it cannot be booked.
+  const uyo = LOCATIONS.find(location => location.id === 'uyo');
+  assert.equal(uyo.available, true);
+  assert.equal(uyo.bookable, false);
+  assert.equal(chooseLocation('uyo')?.name, 'Uyo');
+  assert.equal(chosenLocation()?.name, 'Uyo');
+  assert.equal(chooseLocation('nowhere'), null, 'an unknown city is still refused');
   assert.equal(chooseLocation('abuja')?.name, 'Abuja');
   assert.equal(chosenLocation()?.name, 'Abuja');
   window.close();

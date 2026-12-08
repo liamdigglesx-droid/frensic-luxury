@@ -1,430 +1,225 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Star, Plus, Minus, ArrowRight, Phone } from 'lucide-react';
-import BookingEngine from '@/components/BookingEngine';
-import { TESTIMONIALS, FAQS } from '@/lib/constants';
-import useCatalog from '@/hooks/useCatalog';
-import WelcomeGate from '@/components/WelcomeGate';
-import HeroScene from '@/components/three/HeroScene';
-import LayeredImage from '@/components/three/LayeredImage';
-import { ImageMarquee, PhotoWall } from '@/components/three/PhotoWall';
-import GalleryCarousel from '@/components/three/GalleryCarousel';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { LOCATIONS, chosenLocation, chooseLocation, clearLocation, subscribeToLocation } from '@/lib/locations';
 import { GALLERY } from '@/lib/gallery';
-import { chosenLocation, subscribeToLocation } from '@/lib/locations';
 import { useTilt } from '@/lib/threeD';
 
-// The hero photographs, in the order they cross-fade behind the copy.
-// The hero opens on the property itself: the court, then the living room, then
-// a bedroom. A guest should recognise the place on arrival.
-const HERO_PANELS = [
-  { src: '/gallery/front.jpg', label: 'the building' },
-  { src: '/gallery/living.jpg', label: 'the living room' },
-  { src: '/gallery/dining.jpg', label: 'the dining room' },
+const GOLD = '#C9A84C';
+const ease = [0.22, 1, 0.36, 1];
+
+// The photographs that cross-fade behind the welcome, in the order they appear.
+// The property itself, photographed as it is handed over.
+const BACKDROP = [
+  { src: GALLERY[0].src, caption: 'The court at Durumi' },
+  { src: GALLERY[1].src, caption: 'The main living room' },
+  { src: GALLERY[4].src, caption: 'The dining room' },
+  { src: GALLERY[5].src, caption: 'The staircase' },
+  { src: GALLERY[2].src, caption: 'The Luxe Manor suite' },
 ];
 
-// The wall runs in four columns, each travelling at its own rate as the section
-// passes. Columns alternate landscape and portrait plates so the shapes vary
-// rather than stacking four tall frames in a row.
-const WALL = [
-  [GALLERY[1], GALLERY[7]],   // living room, bathroom
-  [GALLERY[2], GALLERY[3]],   // suite, bedroom
-  [GALLERY[4], GALLERY[6]],   // dining, panelling
-  [GALLERY[9], GALLERY[11]],  // sitting corner, second bedroom
-];
+const HOLD_MS = 6500;
 
+/**
+ * The home page is the welcome.
+ *
+ * Before anything else: the name, then the choice. Photographs of the property
+ * cross-fade behind a black overlay, so the first thing a visitor sees is where
+ * they would be staying rather than a slogan. Choosing a city takes them to that
+ * city's services; the choice is remembered for the session and can be changed
+ * from the same screen on return.
+ */
 export default function Home() {
-  const { rooms: ROOMS } = useCatalog();
-  const [activeFaq, setActiveFaq] = useState(null);
-  // The welcome screen stands between a first-time visitor and the site: the
-  // only things on it are the invitation and the location choice.
-  const [location, setLocation] = useState(() => chosenLocation());
-  const [gateOpen, setGateOpen] = useState(() => !chosenLocation());
+  const navigate = useNavigate();
+  const [index, setIndex] = useState(0);
+  // A returning visitor who already chose still sees this screen, with their
+  // city marked, rather than being bounced straight past it.
+  const [remembered, setRemembered] = useState(() => chosenLocation());
+  const [pending, setPending] = useState(null);
+
+  useEffect(() => subscribeToLocation(() => setRemembered(chosenLocation())), []);
 
   useEffect(() => {
-    const sync = () => {
-      const current = chosenLocation();
-      setLocation(current);
-      setGateOpen(!current);
-    };
-    return subscribeToLocation(sync);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return undefined;
+    const timer = window.setInterval(() => setIndex(current => (current + 1) % BACKDROP.length), HOLD_MS);
+    return () => window.clearInterval(timer);
   }, []);
 
+  const choose = (location) => {
+    const chosen = chooseLocation(location.id);
+    setPending(chosen.id);
+    // Let the card show it was chosen before the page changes.
+    window.setTimeout(() => navigate(`/${chosen.id}`), 380);
+  };
+
   return (
-    <>
-      {gateOpen && <WelcomeGate onChoose={chosen => { setLocation(chosen); setGateOpen(false); }} />}
-      {location && <span className="sr-only" data-testid="selected-location">Viewing {location.name}</span>}
-      <HomePage rooms={ROOMS} activeFaq={activeFaq} setActiveFaq={setActiveFaq} />
-    </>
-  );
-}
+    <div className="relative flex min-h-[100svh] flex-col overflow-hidden" style={{ backgroundColor: '#050505' }}>
+      <Backdrop index={index} />
 
-function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
-  return (
-    <div style={{ backgroundColor: '#050505' }}>
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-16 text-center sm:px-8">
+        <p className="eyebrow mb-5 sm:mb-7" style={{ color: GOLD }}>
+          Luxury Apartments &amp; Automobile Rental
+        </p>
 
-      {/* Hero: three receding planes rather than a flat banner. The photograph
-          sits furthest back, two light-catching slabs sit between it and the
-          copy, and everything tracks the pointer at its own rate. */}
-      <HeroScene panels={HERO_PANELS}>
-        <motion.div
-          initial={{ opacity: 0, y: 28 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-3xl"
+        <h1
+          className="font-serif"
+          style={{
+            color: '#FFFFFF',
+            fontSize: 'clamp(2.05rem, 7.2vw, 4.6rem)',
+            fontWeight: 700,
+            letterSpacing: '-0.03em',
+            lineHeight: 1.03,
+            textShadow: '0 4px 70px rgba(0,0,0,0.95), 0 2px 10px rgba(0,0,0,0.95)',
+          }}
         >
-          <p className="eyebrow mb-4 sm:mb-5" style={{ color: '#C9A84C' }}>Abuja · Apartments &amp; Cars</p>
-          {/* The greeting is the first thing anyone reads, so it is set bold and
-              large rather than as a light caption. Fraunces at 600 with its
-              optical-size axis is what makes it read as a sign rather than a
-              template headline. */}
-          <h1
-            className="font-serif"
-            style={{
-              color: '#FFFFFF',
-              fontSize: 'clamp(2.35rem, 9.2vw, 6rem)',
-              fontWeight: 600,
-              lineHeight: 1.02,
-              letterSpacing: '-0.03em',
-              textShadow: '0 3px 60px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)',
-            }}
-          >
-            A quiet address
-            <br />
-            in a loud city,
-            <br />
-            <span style={{ fontStyle: 'italic', fontWeight: 700, color: '#D9B75E' }}>and a car waiting</span>
-            <br />
-            downstairs.
-          </h1>
-          <p
-            className="mx-auto mt-5 max-w-xl text-[1rem] leading-relaxed sm:mt-6 sm:text-[1.05rem] [@media(max-height:640px)]:hidden"
-            style={{ color: '#e2e2e2', textShadow: '0 1px 14px rgba(0,0,0,0.9)' }}
-          >
-            Three furnished apartments and a small fleet of chauffeur-driven cars, kept to the standard we would want ourselves.
-          </p>
-        </motion.div>
+          Welcome to Frensic
+          <br />
+          <span style={{ fontStyle: 'italic', color: '#D9B75E' }}>Luxury Apartments</span>
+        </h1>
 
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-6 w-full sm:mt-10"
-          style={{ transform: 'translateZ(60px)' }}
-        >
-          <BookingEngine />
-        </motion.div>
-      </HeroScene>
+        <p className="mt-6 max-w-md text-sm leading-relaxed sm:text-base" style={{ color: '#dedede', textShadow: '0 1px 14px rgba(0,0,0,0.95)' }}>
+          Serviced apartments and chauffeur-driven cars. Choose where you are looking.
+        </p>
 
-      {/* Apartments. Each card is a layered object: the photograph tilts on its
-          own plane, the label sits in front of it, and the price block is a
-          separate surface. */}
-      <section className="px-6 py-24 lg:px-16" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-14 flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>The Apartments</p>
-              <h2 className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.9rem, 3.6vw, 3.1rem)', maxWidth: '18ch' }}>
-                Three residences, one standard
-              </h2>
-            </div>
-            <p className="max-w-sm text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              Each is fully furnished and serviced daily. Choose by size rather than by tier; the finish is the same throughout.
-            </p>
+        <div className="mt-10 w-full max-w-2xl sm:mt-12">
+          <div className="mb-6 flex items-center justify-center gap-4">
+            <span className="h-px w-10" style={{ backgroundColor: 'rgba(201,168,76,0.5)' }} />
+            <span className="eyebrow" style={{ color: '#e4e4e4' }}>Choose your location</span>
+            <span className="h-px w-10" style={{ backgroundColor: 'rgba(201,168,76,0.5)' }} />
           </div>
 
-          <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
-            {ROOMS.map((room, i) => (
-              <motion.div
-                key={room.id}
-                initial={{ opacity: 0, y: 26 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-60px' }}
-                transition={{ duration: 0.7, delay: i * 0.12, ease: [0.22, 1, 0.36, 1] }}
-                className="group flex flex-col"
-              >
-                <LayeredImage
-                  src={room.image_url}
-                  alt={`${room.name} interior`}
-                  caption={
-                    <div className="flex items-end justify-between gap-3">
-                      <div>
-                        <p className="eyebrow mb-1" style={{ color: '#C9A84C' }}>{room.tagline}</p>
-                        <p className="font-serif text-2xl font-light" style={{ color: '#F9F9F9' }}>{room.name}</p>
-                      </div>
-                      <p className="text-xs" style={{ color: '#c9c9c9' }}>{room.bedrooms} bed · sleeps {room.max_guests}</p>
-                    </div>
-                  }
-                />
-                <div className="mt-5 flex flex-1 flex-col">
-                  <p className="line-clamp-2 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>{room.description}</p>
-                  <div className="mt-5 flex items-center justify-between pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-                    <div>
-                      <p className="eyebrow mb-1" style={{ color: '#7a7a7a' }}>Per night</p>
-                      <p className="font-serif text-xl" style={{ color: '#F9F9F9' }}>
-                        ₦{room.price_per_night.toLocaleString()}
-                      </p>
-                    </div>
-                    <Link
-                      to={`/book?type=stay&room=${room.id}`}
-                      className="inline-flex h-10 items-center gap-2 px-5 text-sm transition-colors"
-                      style={{ border: '1px solid rgba(201,168,76,0.35)', color: '#C9A84C' }}
-                      onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; e.currentTarget.style.color = '#050505'; }}
-                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = '#C9A84C'; }}
-                    >
-                      Reserve <ArrowRight size={14} />
-                    </Link>
-                  </div>
-                </div>
-              </motion.div>
+          <div className="grid gap-4 sm:grid-cols-2" style={{ perspective: '1100px' }}>
+            {LOCATIONS.map(location => (
+              <LocationCard
+                key={location.id}
+                location={location}
+                remembered={remembered?.id === location.id}
+                pending={pending === location.id}
+                onPick={choose}
+              />
             ))}
           </div>
-
-          <div className="mt-14">
-            <Link
-              to="/rooms"
-              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
-              style={{ border: '1px solid rgba(255,255,255,0.14)', color: '#F9F9F9' }}
-              onMouseEnter={e => { e.currentTarget.style.borderColor = '#C9A84C'; e.currentTarget.style.color = '#C9A84C'; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.14)'; e.currentTarget.style.color = '#F9F9F9'; }}
-            >
-              See all apartments <ArrowRight size={14} />
-            </Link>
-          </div>
         </div>
-      </section>
 
-      {/* The strip. It runs edge to edge, paused on hover, and it is the one
-          part of the page that keeps moving while you read the rest. */}
-      <section aria-label="Photographs of the apartments and the fleet" className="pb-24">
-        <ImageMarquee images={GALLERY.slice(0, 10)} seconds={64} />
-      </section>
-
-      {/* Who we are. The photograph is layered the same way as the apartment
-          cards so the page feels like one construction, not a template. */}
-      <section className="mx-6 mb-24 lg:mx-16">
-        <div className="grid grid-cols-1 md:grid-cols-2">
-          <LayeredImage
-            src="/gallery/dining.jpg"
-            alt="The dining room of a Frensic apartment: a marble table, six chairs and a marble feature wall"
-            aspect="aspect-[4/3] md:aspect-auto md:min-h-[480px]"
-            depth={20}
-          />
-          <div className="flex flex-col justify-center px-8 py-14 md:px-14" style={{ backgroundColor: '#0b0b0b' }}>
-            <p className="eyebrow mb-4" style={{ color: '#C9A84C' }}>Who We Are</p>
-            <h2 className="mb-6 font-serif font-light text-3xl leading-tight" style={{ color: '#F9F9F9' }}>
-              Run by people who live here, not by a call centre.
-            </h2>
-            <p className="mb-8 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              Frensic is a small Abuja hospitality company. We keep a handful of apartments and cars, and we look after both ourselves: the same people who answer your first question hand over the keys.
-            </p>
-            <ul className="mb-9 space-y-3">
-              {[
-                'Furnished apartments, serviced daily',
-                'Chauffeur-driven cars, fuel and driver included',
-                'One number for the whole stay',
-              ].map(item => (
-                <li key={item} className="flex items-center gap-3 text-sm" style={{ color: '#c4c4c4' }}>
-                  <span className="h-1 w-1 rounded-full" style={{ backgroundColor: '#C9A84C' }} />
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <Link
-              to="/about"
-              className="inline-flex h-12 w-fit items-center gap-2 px-8 text-sm font-medium transition-colors"
-              style={{ backgroundColor: '#C9A84C', color: '#050505' }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#b8963f'; }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
-            >
-              More about us <ArrowRight size={14} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* The gallery. A coverflow carousel of the property's own photographs,
-          with a wall of the rest beneath it: the carousel is what you look at,
-          the wall is what you browse. */}
-      <section className="px-6 pb-24 lg:px-16" aria-labelledby="gallery-heading">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
-            <div>
-              <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>The Place</p>
-              <h2 id="gallery-heading" className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.8rem, 3.4vw, 2.8rem)' }}>
-                What it looks like when you arrive
-              </h2>
-            </div>
-            <p className="max-w-sm text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              Nineteen photographs of the apartments in Durumi, taken as they are handed over. Nothing here is a render, and nothing is borrowed from another hotel.
-            </p>
-          </div>
-
-          <GalleryCarousel shots={GALLERY} seconds={6.5} />
-
-          <div className="mt-16">
-            <PhotoWall columns={WALL} />
-          </div>
-
-          <div className="mt-10 flex flex-wrap items-center gap-4">
-            <Link
-              to="/rooms"
-              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
-              style={{ border: '1px solid rgba(255,255,255,0.14)', color: '#F9F9F9' }}
-              onMouseEnter={e => { e.currentTarget.style.borderColor = '#C9A84C'; e.currentTarget.style.color = '#C9A84C'; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.14)'; e.currentTarget.style.color = '#F9F9F9'; }}
-            >
-              See the apartments <ArrowRight size={14} />
-            </Link>
-            <Link
-              to="/cars"
-              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
-              style={{ color: '#C9A84C' }}
-            >
-              And the cars <ArrowRight size={14} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Guest words. The quote card lifts off the page rather than sliding in
-          flat, which is the one place on the page a card should feel physical. */}
-      <section className="px-6 py-24 lg:px-16">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-14 grid grid-cols-1 items-end gap-8 md:grid-cols-2">
-            <div>
-              <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>In Their Words</p>
-              <h2 className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.9rem, 3.2vw, 2.9rem)', maxWidth: '20ch' }}>
-                What guests say once they have stayed
-              </h2>
-            </div>
-            <p className="max-w-md text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              Every review here is from a completed stay and is read by us before it appears. We publish the reserved ones too.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {TESTIMONIALS.slice(0, 2).map((t, i) => (
-              <TestimonialCard key={t.id} testimonial={t} index={i} />
-            ))}
-          </div>
-
-          <div className="mt-10 flex flex-wrap items-center gap-4">
-            <Link
-              to="/reviews"
-              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
-              style={{ border: '1px solid rgba(255,255,255,0.14)', color: '#F9F9F9' }}
-              onMouseEnter={e => { e.currentTarget.style.borderColor = '#C9A84C'; e.currentTarget.style.color = '#C9A84C'; }}
-              onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.14)'; e.currentTarget.style.color = '#F9F9F9'; }}
-            >
-              Read all reviews <ArrowRight size={14} />
-            </Link>
-            <a
-              href="tel:+2348037068065"
-              className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
-              style={{ color: '#C9A84C' }}
-            >
-              <Phone size={14} /> +234 803 706 8065
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="px-6 py-24 lg:px-16" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-        <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 md:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>Questions</p>
-            <h2 className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.8rem, 3.2vw, 2.6rem)' }}>
-              Before you book
-            </h2>
-            <p className="mt-4 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              If your question is not here, call us. Someone answers, and it is someone who knows the apartments.
-            </p>
-          </div>
-
-          <div>
-            {FAQS.map((faq, i) => {
-              const open = activeFaq === i;
-              return (
-                <div key={faq.q} style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
-                  <button
-                    type="button"
-                    aria-expanded={open}
-                    className="flex w-full items-center justify-between gap-4 py-5 text-left"
-                    onClick={() => setActiveFaq(open ? null : i)}
-                  >
-                    <span className="text-base" style={{ color: '#F9F9F9' }}>{faq.q}</span>
-                    {open
-                      ? <Minus size={16} className="flex-shrink-0" style={{ color: '#C9A84C' }} />
-                      : <Plus size={16} className="flex-shrink-0" style={{ color: '#8a8a8a' }} />}
-                  </button>
-                  {open && (
-                    <p className="pb-5 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>{faq.a}</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Closing strip. The last four photographs, each lifting out of the row
-          on hover: the final small piece of depth before the footer. */}
-      <div className="grid grid-cols-2 gap-1 px-1 pb-1 md:grid-cols-4">
-        {[GALLERY[3], GALLERY[5], GALLERY[6], GALLERY[11]].map(shot => (
-          <Link key={shot.src} to="/rooms" className="group relative aspect-square overflow-hidden">
-            <img
-              src={shot.thumb}
-              alt={shot.alt}
-              loading="lazy"
-              decoding="async"
-              className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.06]"
-            />
-            <span
-              className="absolute inset-x-0 bottom-0 p-3 text-xs opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-              style={{ background: 'linear-gradient(to top, rgba(5,5,5,0.9), transparent)', color: '#e2e2e2' }}
-            >
-              {shot.caption}
-            </span>
-          </Link>
-        ))}
+        <p className="mt-10 text-sm" style={{ color: '#9a9a9a' }}>
+          Prefer to speak to someone?{' '}
+          <a href="tel:+2348037068065" style={{ color: GOLD }}>+234 803 706 8065</a>
+        </p>
       </div>
+
+      <BackdropControls index={index} onSelect={setIndex} />
     </div>
   );
 }
 
-function TestimonialCard({ testimonial, index }) {
-  const tilt = useTilt({ max: 6, scale: 1.012 });
+/**
+ * The photographs, cross-fading on a black overlay.
+ *
+ * Each plate is a real <img>, so a file that fails simply leaves the previous
+ * photograph in place instead of flashing an empty frame. The overlay is heaviest
+ * where the copy sits and lightest at the edges, so the room reads through while
+ * the words stay legible.
+ */
+function Backdrop({ index }) {
   return (
-    <motion.div
-      {...tilt}
-      initial={{ opacity: 0, y: 22 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.7, delay: index * 0.1, ease: [0.22, 1, 0.36, 1] }}
-      className="frensic-motion relative p-8"
-      style={{
-        backgroundColor: '#0a0a0a',
-        border: '1px solid rgba(255,255,255,0.07)',
-        transformStyle: 'preserve-3d',
-        transform: 'rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--lift, 1))',
-        transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
-      }}
-    >
-      <div className="mb-5 flex items-center gap-4">
-        <img src={testimonial.avatar_url} alt="" className="h-12 w-12 rounded-full object-cover" />
-        <div>
-          <p className="font-serif text-lg" style={{ color: '#C9A84C' }}>{testimonial.headline}</p>
-          <p className="text-xs" style={{ color: '#8a8a8a' }}>{testimonial.guest_name} · {testimonial.guest_title}</p>
-        </div>
-      </div>
-      <p className="text-sm leading-relaxed" style={{ color: '#b8b8b8' }}>&ldquo;{testimonial.body}&rdquo;</p>
-      <div className="mt-6 flex gap-1" style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '1rem' }}>
-        {Array.from({ length: testimonial.rating }).map((_, i) => (
-          <Star key={i} size={12} fill="#C9A84C" color="#C9A84C" />
-        ))}
-      </div>
-    </motion.div>
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {BACKDROP.map((shot, i) => (
+        <img
+          key={shot.src}
+          src={shot.src}
+          alt=""
+          fetchPriority={i === 0 ? 'high' : 'low'}
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{
+            opacity: i === index ? 1 : 0,
+            transform: i === index ? 'scale(1.05)' : 'scale(1.12)',
+            transition: 'opacity 1800ms ease, transform 9000ms ease',
+          }}
+        />
+      ))}
+      {/* The black overlay: a vignette rather than a flat wash, so the room is
+          visible at the edges and the middle carries the greeting. */}
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse at 50% 42%, rgba(5,5,5,0.90) 0%, rgba(5,5,5,0.78) 42%, rgba(5,5,5,0.62) 72%, rgba(5,5,5,0.92) 100%)',
+        }}
+      />
+      <div
+        className="absolute inset-0"
+        style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.86) 0%, rgba(5,5,5,0.1) 26%, rgba(5,5,5,0.2) 70%, rgba(5,5,5,0.96) 100%)' }}
+      />
+      <span className="sr-only">Photographs of the Frensic apartments: {BACKDROP.map(shot => shot.caption).join(', ')}</span>
+    </div>
   );
 }
+
+// Small bars at the foot of the screen: which photograph is showing, and the
+// way to step through them. They are the only chrome on an otherwise full-bleed
+// picture.
+function BackdropControls({ index, onSelect }) {
+  return (
+    <div className="relative z-10 flex items-center justify-center gap-2 pb-7">
+      {BACKDROP.map((shot, i) => (
+        <button
+          key={shot.src}
+          type="button"
+          aria-label={`Show ${shot.caption}`}
+          aria-current={i === index}
+          onClick={() => onSelect(i)}
+          className="h-[2px] transition-all"
+          style={{ width: i === index ? 34 : 12, backgroundColor: i === index ? GOLD : 'rgba(255,255,255,0.32)' }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function LocationCard({ location, remembered, pending, onPick }) {
+  const tilt = useTilt({ max: 8, scale: 1.025 });
+  // "Available" means we can show real services; "bookable" means we can take a
+  // reservation. Uyo is the first without being the second.
+  const isLive = location.available && location.bookable;
+
+  return (
+    <button
+      {...tilt}
+      type="button"
+      onClick={() => onPick(location)}
+      aria-label={`Choose ${location.name}`}
+      className="frensic-motion group relative flex flex-col items-start gap-3 px-6 py-6 text-left sm:px-7 sm:py-7"
+      style={{
+        backgroundColor: pending || remembered ? 'rgba(201,168,76,0.14)' : 'rgba(5,5,5,0.66)',
+        border: `1px solid ${pending || remembered ? GOLD : 'rgba(255,255,255,0.16)'}`,
+        backdropFilter: 'blur(14px)',
+        transformStyle: 'preserve-3d',
+        transform: 'rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--lift, 1))',
+        transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 300ms ease, background-color 300ms ease',
+      }}
+    >
+      <div
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+        style={{ background: 'radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(201,168,76,0.18), transparent 62%)' }}
+      />
+      <span className="flex w-full items-center justify-between gap-2">
+        <span className="eyebrow" style={{ color: GOLD }}>{location.region}</span>
+        {isLive
+          ? <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" style={{ color: GOLD }} />
+          : <span className="eyebrow" style={{ color: '#bdbdbd' }}>Opening soon</span>}
+
+      </span>
+
+      <span className="font-serif text-3xl font-light" style={{ color: '#F9F9F9' }}>{location.name}</span>
+      <span className="text-sm leading-relaxed" style={{ color: '#b4b4b4' }}>{location.tagline}</span>
+
+      {remembered && (
+        <span className="eyebrow mt-1" style={{ color: '#d9d9d9' }}>Your last choice</span>
+      )}
+    </button>
+  );
+}
+
+// Used by the city pages to send a visitor back here.
+export { clearLocation, ease };
