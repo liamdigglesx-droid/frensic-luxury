@@ -68,7 +68,7 @@ export default function GalleryCarousel({ shots, seconds = 6.5 }) {
       {/* The stage. Height is driven by the viewport so a phone still shows the
           photograph larger than the chrome around it. */}
       <div
-        className="relative mx-auto h-[58vw] max-h-[620px] min-h-[280px] w-full"
+        className="relative mx-auto h-[72vw] max-h-[660px] min-h-[320px] w-full"
         style={{ perspective: '1600px', perspectiveOrigin: '50% 45%' }}
       >
         {shots.map((shot, i) => {
@@ -85,19 +85,26 @@ export default function GalleryCarousel({ shots, seconds = 6.5 }) {
               aria-hidden={offset !== 0}
               initial={false}
               animate={{
-                x: `${offset * 58}%`,
-                z: offset === 0 ? 120 : -140 * distance,
-                rotateY: offset * -26,
-                scale: offset === 0 ? 1 : 0.82,
+                x: `${offset * 52}%`,
+                z: offset === 0 ? 140 : -150 * distance,
+                rotateY: offset * -24,
+                scale: offset === 0 ? 1 : 0.8,
                 opacity: hidden ? 0 : 1,
-                filter: offset === 0 ? 'brightness(1)' : 'brightness(0.45)',
               }}
               transition={{ duration: 0.85, ease }}
-              className="absolute inset-0 m-auto h-full w-[78%] sm:w-[70%] lg:w-[62%]"
+              className="absolute inset-0 m-auto h-full w-[80%] sm:w-[72%] lg:w-[64%]"
               style={{
-                transformStyle: 'preserve-3d',
+                // Paint order decides who wins when two plates overlap. A CSS
+                // filter used to dim the neighbours, but a filter flattens 3D
+                // rendering: translateZ stopped mattering and the plates were
+                // painted in DOM order, so the later ones covered the active
+                // one. Depth is now written into the stacking order directly.
+                zIndex: distance === 0 ? 30 : 20 - distance,
                 pointerEvents: offset === 0 ? 'auto' : 'none',
-                border: `1px solid ${offset === 0 ? 'rgba(201,168,76,0.35)' : 'rgba(255,255,255,0.07)'}`,
+                border: `1px solid ${offset === 0 ? 'rgba(201,168,76,0.4)' : 'rgba(255,255,255,0.07)'}`,
+                boxShadow: offset === 0
+                  ? '0 40px 90px rgba(0,0,0,0.75), 0 0 0 1px rgba(201,168,76,0.18)'
+                  : '0 20px 50px rgba(0,0,0,0.5)',
               }}
             >
               <img
@@ -113,6 +120,13 @@ export default function GalleryCarousel({ shots, seconds = 6.5 }) {
                 className="pointer-events-none absolute inset-0"
                 style={{ background: 'linear-gradient(to top, rgba(5,5,5,0.82), rgba(5,5,5,0) 55%)' }}
               />
+              {offset !== 0 && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{ backgroundColor: 'rgba(5,5,5,0.55)' }}
+                />
+              )}
               {offset === 0 && (
                 <>
                   <button
