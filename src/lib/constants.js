@@ -10,6 +10,7 @@ export const ROOMS = [
     max_guests: 6,
     amenities: ['High-Speed WiFi', 'Smart TV', 'Swimming Pool', 'Netflix', 'Air Conditioning', 'Daily Housekeeping'],
     image_url: '/gallery/living.jpg',
+    location: 'abuja',
   },
   {
     id: 'majestic-deluxe',
@@ -22,6 +23,7 @@ export const ROOMS = [
     max_guests: 8,
     amenities: ['High-Speed WiFi', 'Smart TV', 'Rooftop Pool', 'Gourmet Kitchen', '24/7 Concierge', 'Private Terrace'],
     image_url: '/gallery/bedroom.jpg',
+    location: 'abuja',
   },
   {
     id: 'luxe-manor',
@@ -34,6 +36,7 @@ export const ROOMS = [
     max_guests: 10,
     amenities: ['High-Speed WiFi', 'Smart TV', 'Private Pool', 'Full Kitchen', 'Home Gym', 'Personal Butler', 'Private Cinema'],
     image_url: '/gallery/suite.jpg',
+    location: 'abuja',
   },
 ];
 
@@ -50,6 +53,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Chauffeur Available', 'GPS Navigation', 'Premium Sound System', 'Leather Interior', 'Climate Control'],
     image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/ad6539448_generated_e8ef4aa2.png',
+    location: 'abuja',
   },
   {
     id: 'premium-style',
@@ -63,6 +67,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Chauffeur Available', 'GPS Navigation', 'Massage Seats', 'Ambient Lighting', 'Air Suspension'],
     image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/8930a48a6_generated_66061811.png',
+    location: 'abuja',
   },
   {
     id: 'elegant-style',
@@ -76,6 +81,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Chauffeur Available', 'GPS Navigation', 'Premium Bose Sound', 'Panoramic Roof', 'Air Suspension', 'Night Vision'],
     image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png',
+    location: 'abuja',
   },
   {
     id: 'presidential-style',
@@ -89,6 +95,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Professional Chauffeur Available', 'VIP Privacy Glass', 'Executive Leather Seating', 'Tri-Zone Climate Control', 'Premium Surround Sound', 'Panoramic Roof'],
     image_url: 'https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/30098f244_generated_image.png',
+    location: 'abuja',
   },
   {
     id: 'grand-style',
@@ -102,6 +109,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Professional Chauffeur Available', 'Massage Leather Seats', 'Ambient Cabin Lighting', 'Wireless Charging', 'Premium Navigation', 'Adaptive Air Suspension'],
     image_url: 'https://images.unsplash.com/photo-1555215695-3004980ad54e?w=1200',
+    location: 'abuja',
   },
   {
     id: 'royal-style',
@@ -115,6 +123,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Professional Chauffeur Available', 'Reclining Executive Seats', 'Rear Entertainment System', 'Privacy Curtains', 'Bespoke Premium Audio', 'Four-Zone Climate Control'],
     image_url: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1200',
+    location: 'abuja',
   },
   {
     id: 'phenomenal',
@@ -128,6 +137,7 @@ export const CARS = [
     transmission: 'Automatic',
     features: ['Elite Chauffeur Available', 'Performance Drive Modes', 'Night Vision Assist', 'Meridian Surround Sound', 'Heated and Ventilated Seats', '360° Parking Camera'],
     image_url: 'https://images.unsplash.com/photo-1525609004556-c46c7d6cf023?w=1200',
+    location: 'abuja',
   },
 ];
 

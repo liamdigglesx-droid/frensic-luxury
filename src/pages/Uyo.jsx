@@ -1,16 +1,16 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Phone, MapPin, Clock, Car, Building2, BellRing, MessageSquare } from 'lucide-react';
+import { ArrowRight, Phone, MapPin, Clock, Car, Building2, BellRing, MessageSquare, CalendarClock } from 'lucide-react';
 import GalleryCarousel from '@/components/three/GalleryCarousel';
 import { GALLERY } from '@/lib/gallery';
-import { chosenLocation } from '@/lib/locations';
+import useCatalog from '@/hooks/useCatalog';
+import { locationAddress, locationById, locationGallery, locationMapUrl, locationOpening } from '@/lib/locations';
 
 const GOLD = '#C9A84C';
 const ease = [0.22, 1, 0.36, 1];
 
-// What Uyo will offer. The apartment and car programme is the same one that
-// runs in Abuja; only the address and the rates are unconfirmed, so this page
-// describes the service without quoting a price it cannot stand behind.
+// What Uyo will offer. The programme is the one that already runs in Abuja;
+// only the rates and the photographs are outstanding.
 const SERVICES = [
   {
     icon: Building2,
@@ -25,7 +25,7 @@ const SERVICES = [
   {
     icon: BellRing,
     title: 'Airport pick-ups',
-    body: 'Victoria Island, the airport, or a hotel — tell us the flight and someone will be waiting.',
+    body: 'The airport, a hotel, or an address across town — tell us the flight and someone will be waiting.',
   },
   {
     icon: MessageSquare,
@@ -34,57 +34,95 @@ const SERVICES = [
   },
 ];
 
+/**
+ * Uyo, built on the same mechanism as Abuja.
+ *
+ * The city's details come from `src/lib/locations.js`, and its inventory comes
+ * from the same rooms and cars tables as Abuja, filtered by `location`. That
+ * means this page needs no rewriting when Uyo opens: insert its rooms and cars,
+ * fill in its rates, flip `bookable` in the city config, and the same blocks
+ * below become a bookable catalog. Until then it shows the address, says what
+ * is coming, and takes names.
+ */
 export default function Uyo() {
-  const location = chosenLocation();
+  const location = locationById('uyo');
+  // Same hook as the Abuja page, scoped to this city. It returns nothing today,
+  // because no room or car is assigned to Uyo yet.
+  const { rooms, cars, error } = useCatalog('uyo');
+  const hasInventory = rooms.length > 0 || cars.length > 0;
+  const opening = locationOpening(location);
+  // Until Uyo has its own photographs, the carousel shows Abuja's interiors and
+  // the caption says so. Add paths to `location.gallery` and this switches over.
+  const ownPhotos = locationGallery(location);
+  const shots = ownPhotos.length
+    ? ownPhotos.map(src => ({ src, thumb: src, alt: 'A Frensic apartment in Uyo', caption: 'Uyo' }))
+    : GALLERY;
 
   return (
     <div style={{ backgroundColor: '#050505' }}>
-      {/* Masthead. The photographs are of the Abuja property, and the copy says
-          so: showing them as Uyo would be passing off one city's rooms as
-          another's. */}
+      {/* Masthead. The photographs are of the Abuja property until Uyo's own
+          arrive, and the caption says so. */}
       <section
-        className="relative flex min-h-[46vh] items-end overflow-hidden pb-12 pt-32"
-        style={{ backgroundImage: 'url(/gallery/front.jpg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
+        className="relative flex min-h-[48vh] items-end overflow-hidden pb-12 pt-32"
+        style={{ backgroundImage: `url(${ownPhotos[0] || '/gallery/front.jpg'})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
       >
         <div
           className="absolute inset-0"
-          style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.72) 0%, rgba(5,5,5,0.55) 40%, rgba(5,5,5,0.96) 100%)' }}
+          style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.74) 0%, rgba(5,5,5,0.55) 40%, rgba(5,5,5,0.97) 100%)' }}
         />
         <div className="relative z-10 mx-auto w-full max-w-6xl px-6 lg:px-16">
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease }}>
-            <p className="eyebrow mb-3" style={{ color: GOLD }}>{location?.region || 'Akwa Ibom State'} · Opening soon</p>
+            <p className="eyebrow mb-3" style={{ color: GOLD }}>
+              {location.region} · {opening.headline || 'Opening soon'}
+            </p>
             <h1
               className="font-serif font-light"
               style={{ color: '#FFFFFF', fontSize: 'clamp(2rem, 5.4vw, 3.6rem)', letterSpacing: '-0.02em', lineHeight: 1.05 }}
             >
               Frensic Uyo
             </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed" style={{ color: '#c4c4c4' }}>
-              Our second home. The apartments are being furnished and the cars are on order — the address, the rates and the photographs will be published here as soon as they are confirmed. Until then, we are taking names.
+            <p className="mt-4 max-w-xl text-base leading-relaxed" style={{ color: '#c8c8c8' }}>
+              {opening.note || 'Opening soon.'}
             </p>
           </motion.div>
         </div>
       </section>
 
-      <section className="px-6 py-16 lg:px-16">
+      {/* The city's own details, from the one place they are kept. */}
+      <section className="px-6 py-14 lg:px-16">
         <div className="mx-auto max-w-6xl">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { icon: MapPin, label: 'Address', value: 'To be confirmed' },
-              { icon: Clock, label: 'First stays', value: 'Dates to be announced' },
-              { icon: Phone, label: 'Enquiries', value: '+234 803 706 8065' },
+              { icon: MapPin, label: 'Where we are', value: locationAddress(location) },
+              { icon: CalendarClock, label: 'First stays', value: opening.firstStays || 'To be announced' },
+              { icon: Clock, label: 'Rates', value: opening.rates || 'On request' },
+              { icon: Phone, label: 'Enquiries', value: location.phone.join(' · ') },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label} className="flex items-start gap-3 p-5" style={{ border: '1px solid rgba(255,255,255,0.08)', backgroundColor: '#080808' }}>
-                <Icon size={15} style={{ color: GOLD, marginTop: 2 }} />
+                <Icon size={15} style={{ color: GOLD, flexShrink: 0, marginTop: 2 }} />
                 <div>
                   <p className="eyebrow mb-1" style={{ color: '#8a8a8a' }}>{label}</p>
-                  <p className="text-sm" style={{ color: '#F9F9F9' }}>{value}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: '#F9F9F9' }}>{value}</p>
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="mt-16 grid grid-cols-1 gap-8 md:grid-cols-2">
+          {/* The map is driven by the address above, so correcting the address
+              in one place moves the map with it. */}
+          <div className="mt-3 overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.08)' }}>
+            <iframe
+              title={`Map showing ${location.address.short}`}
+              src={locationMapUrl(location)}
+              width="100%"
+              height="320"
+              style={{ border: 0, filter: 'grayscale(1) invert(0.92) contrast(0.9)' }}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
             {SERVICES.map(({ icon: Icon, title, body }, i) => (
               <motion.div
                 key={title}
@@ -106,8 +144,40 @@ export default function Uyo() {
         </div>
       </section>
 
-      {/* The look of the thing. Captioned honestly: this is what a Frensic
-          apartment is kept to, photographed in Abuja. */}
+      {/* The city's own rooms and cars, once they exist. Same cards as Abuja,
+          driven by the same hook, so nothing here has to be rebuilt later. */}
+      {hasInventory && (
+        <section className="px-6 pb-16 lg:px-16">
+          <div className="mx-auto max-w-6xl">
+            <h2 className="mb-6 font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.6rem, 3vw, 2.3rem)' }}>
+              In Uyo
+            </h2>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {[...rooms, ...cars].map(item => (
+                <Link
+                  key={item.id}
+                  to={`/book?type=${item.price_per_night ? 'stay' : 'drive'}&room=${item.id}&location=uyo`}
+                  className="group block"
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden">
+                    <img src={item.image_url} alt={item.name} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                  </div>
+                  <h3 className="mt-3 font-serif text-xl font-light" style={{ color: '#F9F9F9' }}>{item.name}</h3>
+                  <p className="text-sm" style={{ color: '#a8a8a8' }}>
+                    {item.price_per_night ? `₦${item.price_per_night.toLocaleString()} per night` : `₦${item.price_per_day?.toLocaleString()} per day`}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {error && (
+        <p className="mx-auto max-w-6xl px-6 pb-6 text-sm lg:px-16" style={{ color: '#C9A84C' }}>{error}</p>
+      )}
+
+      {/* The standard. Captioned honestly: these are Abuja rooms. */}
       <section className="px-6 pb-16 lg:px-16" aria-labelledby="uyo-look">
         <div className="mx-auto max-w-6xl">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -118,14 +188,16 @@ export default function Uyo() {
               </h2>
             </div>
             <p className="max-w-xs text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              Photographed in Abuja. The Uyo apartments are being furnished to the same standard.
+              {ownPhotos.length
+                ? 'Photographed in Uyo.'
+                : 'Photographed in Abuja. The Uyo apartments are being furnished to the same standard.'}
             </p>
           </div>
-          <GalleryCarousel shots={GALLERY} seconds={7.5} />
+          <GalleryCarousel shots={shots} seconds={7.5} />
         </div>
       </section>
 
-      {/* The ask. Nobody can book yet, so the call to action is a conversation. */}
+      {/* The ask. Nothing is bookable yet, so the call to action is a conversation. */}
       <section className="px-6 pb-24 lg:px-16">
         <div className="mx-auto max-w-6xl p-8 md:p-12" style={{ backgroundColor: '#0b0b0b', border: '1px solid rgba(201,168,76,0.22)' }}>
           <h2 className="mb-4 font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.6rem, 3vw, 2.2rem)' }}>
@@ -136,7 +208,7 @@ export default function Uyo() {
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <a
-              href="tel:+2348037068065"
+              href={`tel:${location.phone[0].replace(/\s/g, '')}`}
               className="inline-flex h-12 items-center gap-2 px-8 text-sm font-medium transition-colors"
               style={{ backgroundColor: GOLD, color: '#050505' }}
             >
