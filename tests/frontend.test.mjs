@@ -382,6 +382,29 @@ test('the home page opens on the welcome gate, types the greeting, and offers a 
   window.close();
 });
 
+test('the location gate can never trap a visitor when storage is unavailable', async () => {
+  // Private mode, an embedded webview and blocked cookies all leave
+  // sessionStorage throwing. The gate used to read the choice only from
+  // storage, so it stayed open forever and the home page never appeared.
+  const { window } = dom([]);
+  const original = window.sessionStorage;
+  Object.defineProperty(window, 'sessionStorage', {
+    configurable: true,
+    get() { throw new Error('SecurityError: storage is disabled'); },
+  });
+  globalThis.window = window;
+  globalThis.sessionStorage = undefined;
+
+  const module = await import(`../src/lib/locations.js?storage-off=${Date.now()}`);
+  assert.equal(module.chosenLocation(), null, 'no choice is remembered yet');
+  const chosen = module.chooseLocation('abuja');
+  assert.equal(chosen?.name, 'Abuja', 'the choice still succeeds');
+  assert.equal(module.chosenLocation()?.name, 'Abuja', 'and is remembered in memory for the session');
+
+  Object.defineProperty(window, 'sessionStorage', { configurable: true, value: original });
+  window.close();
+});
+
 test('a remembered location is honoured, and an unavailable one is refused', async () => {
   const { window } = dom([]);
   globalThis.window = window;

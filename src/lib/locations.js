@@ -20,26 +20,33 @@ export const LOCATIONS = [
   },
 ];
 
-const listeners = new Set();
-
 function read() {
   try { return sessionStorage.getItem(KEY) || null; } catch { return null; }
 }
 
+// The gate must never be able to trap a visitor. If storage is unavailable
+// (private mode, an embedded webview, cookies blocked) the choice is kept in
+// memory for the session instead, so a visitor who picks a location still gets
+// the site rather than being returned to the welcome screen on every render.
+let inMemory = null;
+const listeners = new Set();
+
 export function chosenLocation() {
-  const id = read();
+  const id = read() || inMemory;
   return LOCATIONS.find(location => location.id === id) || null;
 }
 
 export function chooseLocation(id) {
   const location = LOCATIONS.find(item => item.id === id && item.available);
   if (!location) return null;
+  inMemory = location.id;
   try { sessionStorage.setItem(KEY, location.id); } catch { /* private mode */ }
   listeners.forEach(listener => listener());
   return location;
 }
 
 export function clearLocation() {
+  inMemory = null;
   try { sessionStorage.removeItem(KEY); } catch { /* private mode */ }
   listeners.forEach(listener => listener());
 }
