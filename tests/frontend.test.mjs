@@ -336,6 +336,10 @@ test('the phone layout keeps the hero clear of the fixed navbar and the booking 
   // which pushed the headline up underneath the fixed navbar on a phone.
   assert.equal(/items-center justify-end/.test(hero), false, 'hero copy must not be bottom-pinned');
   assert.match(hero, /justify-center px-5/);
+  // The copy's top padding is no longer a Tailwind class: it is one rule that
+  // adds the city bar and the navbar, so neither can overlap it.
+  assert.match(hero, /className="frensic-hero-copy/);
+  assert.equal(/pt-20|pt-32/.test(hero), false, 'the fixed top padding is gone');
   assert.match(hero, /min-h-\[100svh\]/);
   // The photograph controls were drawn over the booking button.
   assert.equal(/bottom-4 left-1\/2/.test(hero), false, 'slide controls stay off the phone layout');
@@ -797,4 +801,37 @@ test('the welcome holds still: no sideways drift, no scroll, and no motion when 
   assert.match(hook, /prefers-reduced-motion/);
   assert.match(hook, /if \(reduced\) \{[\s\S]{0,120}visible: lines\.slice\(\)/);
   assert.match(hook, /\[phase, position, total, reduced, paused\]/, 'every step re-arms its own timer');
+});
+
+test('the city bar, the navbar and the hero stack without overlapping', async () => {
+  const fs = await import('node:fs/promises');
+  const css = await fs.readFile('src/index.css', 'utf8');
+  const nav = await fs.readFile('src/components/Navbar.jsx', 'utf8');
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const hero = await fs.readFile('src/components/three/HeroScene.jsx', 'utf8');
+
+  // Two fixed bars cannot share top-0: the bar was covering the nav's wordmark.
+  assert.equal(/:root \{[\s\S]{0,200}--city-bar-height: 0px/.test(css), true);
+  assert.match(css, /--hero-top-space: calc\(var\(--city-bar-height\) \+ var\(--navbar-height\)/);
+  assert.match(css, /--navbar-height: 5rem/);
+  assert.match(css, /@media \(min-width: 1024px\) \{\s*:root \{ --navbar-height: 6rem; \}/);
+
+  // The bar publishes its own height and tidies up after itself.
+  assert.match(city, /document\.documentElement\.style\.setProperty\('--city-bar-height', '2\.75rem'\)/);
+  assert.match(city, /removeProperty\('--city-bar-height'\)/);
+  assert.match(css, /\.frensic-city-bar \{[\s\S]{0,80}min-height: 2\.75rem/);
+
+  // The navbar starts below it, and no longer claims top-0.
+  assert.match(nav, /top: 'var\(--city-bar-height, 0px\)'/);
+  assert.equal(/className="fixed top-0 left-0 right-0 z-50/.test(nav), false, 'the navbar is no longer pinned to the very top');
+
+  // The hero copy clears both, with a floor so it never butts against the mark.
+  assert.match(css, /\.frensic-hero-copy \{[\s\S]{0,200}padding-top: max\(var\(--hero-top-space\), 7\.5rem\)/);
+  assert.match(css, /@media \(max-width: 639px\) \{[\s\S]{0,160}\.frensic-hero-copy \{[\s\S]{0,120}padding-top: max\(var\(--hero-top-space\), 8rem\)/);
+  assert.match(hero, /className="frensic-hero-copy/);
+
+  // The full-screen mobile menu also starts below both.
+  assert.match(css, /\.frensic-mobile-menu \{[\s\S]{0,160}padding-top: calc\(var\(--city-bar-height\) \+ var\(--navbar-height\)\)/);
+  assert.match(nav, /className="frensic-mobile-menu fixed inset-0 z-40 flex flex-col"/);
+  assert.equal(/className="fixed inset-0 z-40 flex flex-col pt-20"/.test(nav), false, 'the menu no longer guesses its offset');
 });

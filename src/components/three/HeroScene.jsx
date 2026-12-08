@@ -134,7 +134,7 @@ export default function HeroScene({ panels, children }) {
 
       {/* Plane 3: the copy, closest to the viewer. */}
       <div
-        className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-5 pt-20 text-center sm:px-8 sm:pb-8 sm:pt-32"
+        className="frensic-hero-copy relative z-10 flex flex-1 flex-col items-center justify-center px-5 pb-5 text-center sm:px-8 sm:pb-8"
         style={{ transform: 'translate3d(calc(var(--scene-x) * 4px), calc(var(--scene-y) * 3px), 120px)' }}
       >
         {children}

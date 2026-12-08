@@ -338,6 +338,58 @@
   }
 }
 
+/* --------------------------------------------------------- city chrome */
+
+/* The city bar is fixed at the top of the window and the navbar is fixed below
+   it, so the three numbers that matter — the bar's height, the navbar's height,
+   and the padding that clears both — are declared here once and read everywhere.
+
+   Before this, the navbar sat at top-0 underneath the bar: the bar covered the
+   top of the logo, and the hero's fixed pt-20 padding did not account for the
+   bar either, so the eyebrow sat almost directly under the wordmark. */
+:root {
+  --city-bar-height: 0px;
+  --navbar-height: 5rem;
+  /* Room for the navbar plus a little air. */
+  --hero-top-space: calc(var(--city-bar-height) + var(--navbar-height) + 1rem);
+}
+
+@media (min-width: 1024px) {
+  :root { --navbar-height: 6rem; }
+}
+
+/* The city bar is one line of 11px text with py-2: 44px, and it is allowed to
+   grow rather than clip if a city name ever wraps. */
+.frensic-city-bar {
+  min-height: 2.75rem;
+}
+
+.frensic-hero-copy {
+  /* Clears the city bar and the navbar at every breakpoint, and keeps a floor
+     of breathing room so the first line never touches the wordmark. */
+  padding-top: max(var(--hero-top-space), 7.5rem);
+}
+
+@media (min-width: 640px) {
+  .frensic-hero-copy { padding-top: max(calc(var(--hero-top-space) + 1.5rem), 10rem); }
+}
+
+/* The mobile menu is a full-screen sheet, so it starts below everything that is
+   fixed rather than under it. */
+.frensic-mobile-menu {
+  padding-top: calc(var(--city-bar-height) + var(--navbar-height));
+}
+
+/* A phone in portrait shows the hero copy mid-screen; the booking bar reaches
+   the bottom edge. The extra room goes above the copy, not below it, so nothing
+   is pushed off the bottom. */
+@media (max-width: 639px) {
+  .frensic-hero-copy {
+    padding-top: max(var(--hero-top-space), 8rem);
+    padding-bottom: 1.25rem;
+  }
+}
+
 /* One strip of photographs slid by half its own width and repeated, so the
    second copy takes the first one's place without a seam. */
 @keyframes frensicMarquee {
