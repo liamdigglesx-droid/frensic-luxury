@@ -273,7 +273,7 @@ test('the home page is illustrated with the property\'s own photographs', async 
 
   // The photographs are the real ones, served from the site, not stock links.
   assert.match(home, /import \{ GALLERY \} from '@\/lib\/gallery'/);
-  assert.match(city, /<GalleryCarousel shots=\{gallery\}/, 'the carousel is on the services page');
+  assert.match(city, /<GalleryCarousel shots=\{hasOwnPhotos \?/, 'the carousel is on the services page');
   assert.match(city, /<ImageMarquee images=\{GALLERY\.slice/, 'the strip uses the same photographs');
   assert.match(city, /<PhotoWall columns=\{wall\}/, 'the wall is still there');
   assert.equal(/media\.base44\.com|images\.unsplash\.com/.test(home + city), false, 'no borrowed imagery');
@@ -674,21 +674,31 @@ test('the catalog tables carry a city, backfilled and indexed', async () => {
 
 test('a city that supplies its own photographs shows them, and says which city they are of', async () => {
   const fs = await import('node:fs/promises');
-  const { locationById } = await import('../src/lib/locations.js');
+  const { locationById, locationGallery, locationPhotoAlt } = await import('../src/lib/locations.js');
 
-  // Empty today: Uyo has no photographs of its own yet.
-  assert.deepEqual(locationById('uyo').gallery, []);
+  // Uyo leads with the building on its own street; Abuja keeps the shared set.
+  const uyoGallery = locationGallery(locationById('uyo'));
+  assert.deepEqual(uyoGallery, ['/gallery/uyo-front.jpg']);
+  assert.deepEqual(locationGallery(locationById('abuja')), [], 'Abuja uses the shared gallery, not a per-city one');
+  const described = locationPhotoAlt(locationById('uyo'), '/gallery/uyo-front.jpg');
+  assert.match(described.caption, /Nung Akpan Street/);
+  assert.match(described.alt, /Uyo/);
+  // An undescribed photograph still gets a true description rather than an empty alt.
+  const fallback = locationPhotoAlt(locationById('uyo'), '/gallery/unknown.jpg');
+  assert.ok(fallback.alt.length > 0 && fallback.caption.length > 0);
 
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
-  assert.match(city, /const ownPhotos = locationGallery\(/, 'the page reads the city gallery through the shared helper');
-  assert.match(city, /hasOwnPhotos=\{ownPhotos\.length > 0\}/);
-  assert.match(city, /<GalleryCarousel shots=\{gallery\}/, 'the carousel is the city\'s gallery when it has one');
-  assert.match(city, /Photographs of the \$\{location\.name\} apartments/, 'the caption names the city that supplied them');
+  assert.match(city, /const ownShots = locationGallery\(location\)/, 'the page reads the city gallery through the shared helper');
+  assert.match(city, /hasOwnPhotos=\{ownShots\.length > 0\}/);
+  assert.match(city, /<GalleryCarousel shots=\{hasOwnPhotos \?/, 'the carousel is the city\'s gallery when it has one');
+  assert.match(city, /Photographs of the \$\{location\.name\} property/, 'the caption names the city that supplied them');
 
   const uyo = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   assert.match(uyo, /shots=\{shots\}/);
-  assert.match(uyo, /'Photographed in Uyo\.'/, 'own photographs are captioned as Uyo, not Abuja');
-  assert.match(uyo, /'Photographed in Abuja\./, 'and the fallback still admits where they are from');
+  // The caption now separates them: the city's own building, then the Abuja
+  // interiors, named as such rather than blended into one claim.
+  assert.match(uyo, /The first is the building on Nung Akpan Street/);
+  assert.match(uyo, /The interiors are Abuja\\'s until the Uyo rooms are photographed/);
 });
 
 test('the whole welcome greeting types itself in order, and erases in reverse', async () => {
@@ -876,4 +886,44 @@ test('the phone view is locked to the screen, on both axes', async () => {
   const engine = await fs.readFile('src/components/BookingEngine.jsx', 'utf8');
   assert.match(engine, /frensic-booking-grid grid grid-cols-2 gap-0 sm:grid-cols-4/);
   assert.equal(/max-w-\[\d+px\]/.test(engine), false);
+});
+
+test("Uyo's own photograph is the building, and neither page passes it off as Abuja", async () => {
+  const fs = await import('node:fs/promises');
+  const { locationById, locationPhotoAlt } = await import('../src/lib/locations.js');
+
+  // The file exists, at both sizes the gallery and the wall ask for.
+  for (const file of ['public/gallery/uyo-front.jpg', 'public/gallery/uyo-front-sm.jpg']) {
+    const stats = await fs.stat(file);
+    assert.ok(stats.size > 20000, `${file} is a real photograph, not a placeholder`);
+  }
+
+  const uyoPage = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+
+  // The masthead is the city's own building. The photograph is portrait, so on
+  // a phone it is a framed plate at its own proportions rather than a letterbox
+  // crop of a band of facade; the full-bleed backdrop is for wide screens.
+  assert.match(uyoPage, /src=\{ownPhotos\[0\]\}/);
+  assert.match(uyoPage, /objectPosition: 'center 45%'/);
+  assert.match(uyoPage, /backgroundPosition: 'center 42%'/);
+  assert.match(uyoPage, /hidden lg:block/, 'the full-bleed version is wide screens only');
+  // The photograph sits below the fixed city bar and navbar, like every page.
+  assert.match(uyoPage, /paddingTop: 'var\(--hero-top-space, 7rem\)'/);
+  // Its caption names the street it stands on.
+  assert.match(uyoPage, /building on Nung Akpan Street/);
+  // It no longer claims the galleries are all Uyo's.
+  assert.equal(/'Photographed in Uyo\.'/.test(uyoPage), false, 'the interiors are Abuja\'s and the copy says so');
+
+  // The shared city page leads with the city's own photograph, and appends the
+  // Abuja interiors rather than replacing them with a carousel of one.
+  assert.match(city, /const ownShots = locationGallery\(location\)/);
+  assert.match(city, /heroPanels=\{ownShots\.length \?/);
+  assert.match(city, /shots=\{hasOwnPhotos \? \[\.\.\.gallery, \.\.\.ABUJA_INTERIORS\] : gallery\}/);
+  assert.match(city, /const ABUJA_INTERIORS = GALLERY\.slice\(1\)/);
+  assert.match(city, /interiors that follow are the Abuja apartments/);
+
+  // And the thumb is the -sm variant, which is what the wall loads.
+  assert.match(city, /thumb: src\.replace\(\/\\\.jpg\$\/, '-sm\.jpg'\)/);
+  assert.ok(locationPhotoAlt(locationById('uyo'), '/gallery/uyo-front.jpg').alt.includes('four-storey'));
 });
