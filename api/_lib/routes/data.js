@@ -55,6 +55,8 @@ export default async function handler(req, res) {
       }
       if (entity === 'Review' && !actor.privileged) filters = { ...filters, status: 'approved' };
       if (['Room', 'Car'].includes(entity) && !actor.privileged) filters = { ...filters, active: true };
+      // A city's catalog is a filtered read of the same table.
+      if (['Room', 'Car'].includes(entity)) filters = { ...filters, location: String(filters.location || 'abuja') };
       let request = client.from(table).select('*');
       for (const [key, value] of Object.entries(filters)) request = request.eq(key, value);
       const descending = String(sort).startsWith('-');

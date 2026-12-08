@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Phone, Mail, MapPin, Instagram, Facebook, Twitter } from 'lucide-react';
+import { LOCATIONS } from '@/lib/locations';
 
 export default function Footer() {
   return (
@@ -79,7 +80,13 @@ export default function Footer() {
           <ul className="space-y-4">
             <li className="flex gap-3">
               <MapPin size={14} className="mt-1 flex-shrink-0" style={{ color: '#C9A84C' }} />
-              <span className="text-sm leading-relaxed" style={{ color: '#aaaaaa' }}>Durumi, Abuja, Nigeria</span>
+              <span className="text-sm leading-relaxed" style={{ color: '#aaaaaa' }}>
+                {LOCATIONS.map(location => (
+                  <span key={location.id} className="block">
+                    <strong style={{ color: '#d4d4d4', fontWeight: 500 }}>{location.name}:</strong> {location.address.short}
+                  </span>
+                ))}
+              </span>
             </li>
             <li className="flex gap-3 items-center">
               <Phone size={14} className="flex-shrink-0" style={{ color: '#C9A84C' }} />

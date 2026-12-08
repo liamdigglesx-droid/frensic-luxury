@@ -95,7 +95,8 @@ All third-party service providers are bound by strict data protection obligation
       content: `If you have any questions about this privacy policy or our data practices, please contact us:
 
 Frensic Luxury Apartment
-Durumi, Abuja, Nigeria
+Nung Akpan Street, off Abak Road, Uyo, Akwa Ibom State
+and Durumi, Abuja, Federal Capital Territory
 Email: info@frensicluxuryapartment.com.ng
 Phone: +234 704 600 7419`
     },

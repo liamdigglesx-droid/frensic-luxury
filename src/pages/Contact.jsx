@@ -3,8 +3,12 @@ import { motion } from 'framer-motion';
 import PageHeader from '@/components/PageHeader';
 import { Phone, Mail, MapPin, Clock, Send, CheckCircle } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import { locationAddress, locationById, locationMapUrl } from '@/lib/locations';
 
 export default function Contact() {
+  // The address and the map come from the city config, so a city correction
+  // moves both. Abuja is the registered office.
+  const office = locationById('abuja');
   const [form, setForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -48,7 +52,7 @@ export default function Contact() {
 
             <div className="space-y-6 mb-12">
               {[
-                { icon: MapPin, label: 'Visit Us', value: 'Durumi, Abuja, Nigeria' },
+                { icon: MapPin, label: 'Visit Us', value: locationAddress(office) },
                 { icon: Phone, label: 'Call Us', value: '+234 704 600 7419 / +234 803 706 8065' },
                 { icon: Mail, label: 'Email Us', value: 'info@frensicluxuryapartment.com.ng' },
                 { icon: Clock, label: 'Business Hours', value: 'Mon-Tue: 8am–10pm · Wed-Fri: 8am–11pm · Weekend: 6am–11pm' },
@@ -73,7 +77,7 @@ export default function Contact() {
             <div className="w-full h-56 overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)' }}>
               <iframe
                 title="Frensic Location"
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3940.7!2d7.4!3d9.0!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2sDurumi%2C+Abuja!5e0!3m2!1sen!2sng!4v1"
+                src={locationMapUrl(office)}
                 width="100%"
                 height="100%"
                 style={{ border: 0, filter: 'invert(90%) hue-rotate(180deg)' }}

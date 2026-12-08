@@ -10,11 +10,13 @@ import LayeredImage from '@/components/three/LayeredImage';
 import { ImageMarquee, PhotoWall } from '@/components/three/PhotoWall';
 import GalleryCarousel from '@/components/three/GalleryCarousel';
 import { GALLERY } from '@/lib/gallery';
-import { LOCATIONS, clearLocation } from '@/lib/locations';
+import { clearLocation, locationAddress, locationById, locationGallery, locationLandmark, locationMapUrl } from '@/lib/locations';
 import { useTilt } from '@/lib/threeD';
 
-// The hero photographs, in the order they cross-fade behind the copy.
-const HERO_PANELS = [
+// The hero photographs, in the order they cross-fade behind the copy. A city
+// that supplies its own photographs in `location.gallery` uses those instead,
+// so Uyo's pictures drop in without touching this file.
+const ABUJA_HERO_PANELS = [
   { src: '/gallery/front.jpg', label: 'the building' },
   { src: '/gallery/living.jpg', label: 'the living room' },
   { src: '/gallery/dining.jpg', label: 'the dining room' },
@@ -34,15 +36,20 @@ const WALL = [
  * The services page for one city.
  *
  * The same page serves Abuja and Uyo; what differs is the content it is given.
- * Abuja has the real apartments, the real fleet and the real photographs. Uyo
- * has no confirmed address, rates or pictures yet, so it gets the layout and an
- * honest note rather than invented prices — the "come and see" version.
+ * Abuja has the real apartments, the real fleet, the real rates and the real
+ * photographs. Uyo has its address, but its rooms, cars and pictures are not in
+ * yet, so it gets the layout, the address and an honest note rather than
+ * invented prices. The moment Uyo's rows exist in the catalog and its city
+ * config says `bookable`, this page becomes a bookable Uyo catalog with no
+ * further edits here.
  */
 export default function CityServices({ location: locationId = 'abuja' }) {
-  const { rooms: ROOMS } = useCatalog();
+  // The catalog is scoped to the city: same hook, same tables as Abuja.
+  const { rooms: ROOMS } = useCatalog(locationId);
   const [activeFaq, setActiveFaq] = useState(null);
   const navigate = useNavigate();
-  const location = LOCATIONS.find(item => item.id === locationId) || null;
+  const location = locationById(locationId);
+  const ownPhotos = locationGallery(locationId ? location : null).map(src => ({ src, label: location.name }));
   const isLive = Boolean(location?.available);
   const bookable = Boolean(location?.bookable);
 
@@ -57,6 +64,9 @@ export default function CityServices({ location: locationId = 'abuja' }) {
     <div style={{ backgroundColor: '#050505' }}>
       <CityBar location={location} isLive={isLive} onSwitch={switchLocation} />
       <HomePage
+        heroPanels={ownPhotos.length >= 2 ? ownPhotos.slice(0, 3) : ABUJA_HERO_PANELS}
+        gallery={ownPhotos.length ? ownPhotos.map(photo => ({ src: photo.src, thumb: photo.src, alt: `${location.name}`, caption: location.name })) : GALLERY}
+        hasOwnPhotos={ownPhotos.length > 0}
         rooms={ROOMS}
         activeFaq={activeFaq}
         setActiveFaq={setActiveFaq}
@@ -90,14 +100,23 @@ function CityBar({ location, isLive, onSwitch }) {
 
 export { HomePage };
 
-function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable }) {
+function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable, heroPanels, gallery, hasOwnPhotos }) {
+  // With a city's own photographs the wall updates itself; otherwise it is the
+  // Abuja plates, and every caption below says so rather than implying
+  // otherwise.
+  const wall = hasOwnPhotos
+    ? [[gallery[0], gallery[1]], [gallery[2], gallery[3]], [gallery[4], gallery[5]], [gallery[6], gallery[7]]]
+        .map(column => column.filter(Boolean))
+        .filter(column => column.length)
+    : WALL;
+  const closing = (hasOwnPhotos ? gallery : [GALLERY[3], GALLERY[5], GALLERY[6], GALLERY[11]]).slice(0, 4);
   return (
     <div style={{ backgroundColor: '#050505' }}>
 
       {/* Hero: three receding planes rather than a flat banner. The photograph
           sits furthest back, two light-catching slabs sit between it and the
           copy, and everything tracks the pointer at its own rate. */}
-      <HeroScene panels={HERO_PANELS}>
+      <HeroScene panels={heroPanels}>
         <motion.div
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
@@ -136,6 +155,13 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable })
               ? 'Three furnished apartments and a small fleet of chauffeur-driven cars, kept to the standard we would want ourselves.'
               : 'Furnished apartments and a fleet of chauffeur-driven cars, opening in Uyo. The dates and rates are not confirmed yet, so nothing here is bookable — speak to us and we will call you first.'}
           </p>
+          <p
+            className="mx-auto mt-4 flex items-center justify-center gap-2 text-sm [@media(max-height:640px)]:hidden"
+            style={{ color: '#d8d0b8', textShadow: '0 1px 14px rgba(0,0,0,0.9)' }}
+          >
+            <MapPin size={13} style={{ color: '#C9A84C', flexShrink: 0 }} />
+            {locationAddress(location)}
+          </p>
         </motion.div>
 
         <motion.div
@@ -145,7 +171,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable })
           className="mt-6 w-full sm:mt-10"
           style={{ transform: 'translateZ(60px)' }}
         >
-          {bookable ? <BookingEngine /> : <UyoNotice />}
+          {bookable ? <BookingEngine /> : <UyoNotice location={location} />}
         </motion.div>
       </HeroScene>
 
@@ -291,14 +317,16 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable })
               </h2>
             </div>
             <p className="max-w-sm text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>
-              Nineteen photographs of the apartments in Durumi, taken as they are handed over. Nothing here is a render, and nothing is borrowed from another hotel.
+              {hasOwnPhotos
+                ? `Photographs of the ${location.name} apartments, nothing staged and nothing borrowed from another hotel.`
+                : 'Nineteen photographs of the apartments in Durumi, taken as they are handed over. Nothing here is a render, and nothing is borrowed from another hotel.'}
             </p>
           </div>
 
-          <GalleryCarousel shots={GALLERY} seconds={6.5} />
+          <GalleryCarousel shots={gallery} seconds={6.5} />
 
           <div className="mt-16">
-            <PhotoWall columns={WALL} />
+            <PhotoWall columns={wall} />
           </div>
 
           <div className="mt-10 flex flex-wrap items-center gap-4">
@@ -355,7 +383,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable })
               Read all reviews <ArrowRight size={14} />
             </Link>
             <a
-              href="tel:+2348037068065"
+              href={`tel:${(location?.phone?.[0] || '+2348037068065').replace(/\s/g, '')}`}
               className="inline-flex h-12 items-center gap-2 px-8 text-sm transition-colors"
               style={{ color: '#C9A84C' }}
             >
@@ -404,10 +432,65 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable })
         </div>
       </section>
 
+      {/* Find us. Address, landmark, telephone and a map that is generated from
+          the same address string, so there is one place to correct it. */}
+      <section className="px-6 pb-20 lg:px-16" aria-labelledby="find-us">
+        <div className="mx-auto max-w-7xl">
+          <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow mb-3" style={{ color: '#C9A84C' }}>Find us</p>
+              <h2 id="find-us" className="font-serif font-light" style={{ color: '#F9F9F9', fontSize: 'clamp(1.7rem, 3.2vw, 2.5rem)' }}>
+                {location.name}, street by street
+              </h2>
+            </div>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.mapQuery)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 text-sm underline decoration-dotted underline-offset-4"
+              style={{ color: '#C9A84C' }}
+            >
+              Open in Google Maps <ArrowRight size={13} />
+            </a>
+          </div>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-5">
+            <div className="flex flex-col gap-3 lg:col-span-2">
+              <div className="p-6" style={{ border: '1px solid rgba(255,255,255,0.08)', backgroundColor: '#080808' }}>
+                <p className="eyebrow mb-3" style={{ color: '#8a8a8a' }}>Address</p>
+                <p className="text-sm leading-relaxed" style={{ color: '#F9F9F9' }}>{location.address.full}</p>
+                <p className="mt-3 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>{locationLandmark(location)}</p>
+              </div>
+              <div className="p-6" style={{ border: '1px solid rgba(255,255,255,0.08)', backgroundColor: '#080808' }}>
+                <p className="eyebrow mb-3" style={{ color: '#8a8a8a' }}>Telephone</p>
+                <div className="flex flex-col gap-1">
+                  {location.phone.map(number => (
+                    <a key={number} href={`tel:${number.replace(/\s/g, '')}`} className="text-sm" style={{ color: '#F9F9F9' }}>
+                      {number}
+                    </a>
+                  ))}
+                </div>
+                <p className="mt-3 text-sm leading-relaxed" style={{ color: '#9a9a9a' }}>{location.hours}</p>
+              </div>
+            </div>
+            <div className="overflow-hidden lg:col-span-3" style={{ border: '1px solid rgba(255,255,255,0.08)', minHeight: 300 }}>
+              <iframe
+                title={`Map showing ${location.name}`}
+                src={locationMapUrl(location)}
+                width="100%"
+                height="100%"
+                style={{ border: 0, minHeight: 300, filter: 'grayscale(1) invert(0.92) contrast(0.9)' }}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Closing strip. The last four photographs, each lifting out of the row
           on hover: the final small piece of depth before the footer. */}
       <div className="grid grid-cols-2 gap-1 px-1 pb-1 md:grid-cols-4">
-        {[GALLERY[3], GALLERY[5], GALLERY[6], GALLERY[11]].map(shot => (
+        {closing.map(shot => (
           <Link key={shot.src} to="/rooms" className="group relative aspect-square overflow-hidden">
             <img
               src={shot.thumb}
@@ -430,7 +513,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable })
 }
 
 // Shown instead of the search bar where a city cannot take bookings yet.
-function UyoNotice() {
+function UyoNotice({ location }) {
   return (
     <div
       className="flex flex-col items-start gap-4 p-6 text-left sm:flex-row sm:items-center sm:justify-between"
@@ -443,7 +526,7 @@ function UyoNotice() {
         </p>
       </div>
       <a
-        href="tel:+2348037068065"
+        href={`tel:${(location?.phone?.[0] || '+2348037068065').replace(/\s/g, '')}`}
         className="inline-flex h-12 flex-shrink-0 items-center gap-2 px-7 text-sm font-medium"
         style={{ backgroundColor: '#C9A84C', color: '#050505' }}
       >

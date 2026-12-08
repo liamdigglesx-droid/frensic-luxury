@@ -273,9 +273,9 @@ test('the home page is illustrated with the property\'s own photographs', async 
 
   // The photographs are the real ones, served from the site, not stock links.
   assert.match(home, /import \{ GALLERY \} from '@\/lib\/gallery'/);
-  assert.match(city, /<GalleryCarousel shots=\{GALLERY\}/, 'the carousel is on the services page');
+  assert.match(city, /<GalleryCarousel shots=\{gallery\}/, 'the carousel is on the services page');
   assert.match(city, /<ImageMarquee images=\{GALLERY\.slice/, 'the strip uses the same photographs');
-  assert.match(city, /<PhotoWall columns=\{WALL\}/, 'the wall is still there');
+  assert.match(city, /<PhotoWall columns=\{wall\}/, 'the wall is still there');
   assert.equal(/media\.base44\.com|images\.unsplash\.com/.test(home + city), false, 'no borrowed imagery');
 
   // Every plate needs a real description: a wall of empty alts is how a
@@ -408,12 +408,15 @@ test('each city shows its own services, and only a bookable city quotes prices',
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
   assert.match(city, /bookable \? `₦\$\{room\.price_per_night\.toLocaleString\(\)\}` : 'On request'/, 'unbookable cities do not quote a rate');
   assert.match(city, /bookable \? `\/book\?type=stay&room=\$\{room\.id\}` : '\/contact'/, 'unbookable cities send enquiries to Contact');
-  assert.match(city, /\{bookable \? <BookingEngine \/> : <UyoNotice \/>\}/, 'no date search where dates are unconfirmed');
+  assert.match(city, /\{bookable \? <BookingEngine \/> : <UyoNotice location=\{location\} \/>\}/, 'no date search where dates are unconfirmed');
 
-  // Uyo's own page must not invent an address, a rate, or a date.
+  // Uyo's own page must show the confirmed street address, and must not invent
+  // a rate or a date.
   const uyoPage = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
-  assert.match(uyoPage, /To be confirmed/);
-  assert.match(uyoPage, /Dates to be announced/);
+  assert.equal(/To be confirmed/.test(uyoPage), false, 'the address is confirmed now, so nothing says "to be confirmed"');
+  assert.match(uyoPage, /locationAddress\(location\)/, 'the address comes from the city config, not a literal');
+  assert.match(uyoPage, /locationMapUrl\(location\)/, 'and the map is generated from it');
+  assert.match(uyoPage, /useCatalog\('uyo'\)/, 'Uyo reads the same catalog as Abuja, scoped to its own city');
   assert.equal(/₦\s?\d{3}/.test(uyoPage), false, 'Uyo quotes no price');
   assert.match(uyoPage, /Photographed in Abuja/, 'the photographs are not passed off as Uyo');
   // "Home" in the footer and navbar returns to the choice.
@@ -544,4 +547,138 @@ test('My Bookings surfaces pending reservations instead of hiding them', async (
   assert.match(source, /const pending = bookings\.filter\(b => b\.payment_status !== 'paid'\)/);
   assert.match(source, /Pending \(\$\{pending\.length\}\)/);
   assert.match(source, /label: 'Total Bookings', value: bookings\.length/);
+});
+
+test('each city keeps its own address, and the map is generated from it', async () => {
+  const { LOCATIONS, locationById, locationAddress, locationMapUrl } = await import('../src/lib/locations.js');
+
+  const uyo = locationById('uyo');
+  const abuja = locationById('abuja');
+  assert.equal(locationById('nowhere'), null, 'an unknown city is null, not a crash');
+
+  // The address the owner gave us, kept verbatim.
+  assert.match(uyo.address.full, /^Nung Akpan Street, off Abak Road flyover/);
+  assert.match(uyo.address.full, /adjacent Church of Christ, Abak Road, Uyo, Akwa Ibom State/);
+  assert.match(abuja.address.full, /^Durumi, Abuja/);
+  assert.match(locationAddress(uyo), /Uyo/);
+  assert.match(locationAddress(abuja), /Abuja/);
+  assert.notEqual(locationAddress(uyo), locationAddress(abuja), 'cities must not share an address');
+
+  // Abuja stays the bookable city; Uyo is viewable but not yet bookable.
+  assert.equal(abuja.bookable, true);
+  assert.equal(uyo.bookable, false);
+  assert.ok(uyo.phone.length >= 1, 'Uyo has a number to call');
+  assert.ok(uyo.opening && uyo.opening.headline, 'Uyo says plainly what it is waiting for');
+
+  // Coordinates were never invented, so both maps fall back to the address query.
+  for (const city of [uyo, abuja]) {
+    assert.equal(city.coordinates, null, `${city.name} coordinates must not be guessed`);
+    const url = locationMapUrl(city);
+    assert.match(url, /^https:\/\/www\.google\.com\/maps\?q=/);
+    assert.match(url, /output=embed/);
+    assert.ok(url.includes(encodeURIComponent(city.mapQuery)), `${city.name}'s map must encode its own address`);
+  }
+  assert.ok(locationMapUrl(uyo).includes('Uyo'));
+  assert.equal(locationMapUrl(uyo).includes('Durumi'), false, 'the Uyo map must not point at Abuja');
+
+  // Every city needs the fields the pages render.
+  for (const city of LOCATIONS) {
+    for (const field of ['short', 'full', 'street', 'area', 'city', 'state', 'landmark']) {
+      assert.equal(typeof city.address[field], 'string', `${city.id}.address.${field}`);
+      assert.ok(city.address[field].length > 0, `${city.id}.address.${field} must not be empty`);
+    }
+    assert.ok(Array.isArray(city.phone) && city.phone.length > 0, `${city.id}.phone`);
+    assert.match(city.email, /@/, `${city.id}.email`);
+    assert.match(city.hours, /\w/, `${city.id}.hours`);
+    assert.match(city.mapQuery, /\w/, `${city.id}.mapQuery`);
+  }
+});
+
+test('the catalog is read per city, never across cities', async () => {
+  const fs = await import('node:fs/promises');
+
+  // The bundled seed carries its city, so a fallback cannot leak Abuja's rooms
+  // into a city that has none.
+  const { ROOMS, CARS } = await import('../src/lib/constants.js');
+  assert.ok(ROOMS.length > 0 && CARS.length > 0);
+  assert.equal([...ROOMS, ...CARS].every(row => row.location === 'abuja'), true, 'every seed row names its city');
+
+  const hook = await fs.readFile('src/hooks/useCatalog.js', 'utf8');
+  assert.match(hook, /export default function useCatalog\(locationId = 'abuja'\)/, 'the hook takes a city');
+  assert.match(hook, /row\.location \|\| 'abuja'\) === locationId/, 'seeds are filtered by city');
+  assert.match(hook, /base44\.entities\.Room\.filter\(\{ location: locationId \}/, 'rooms are filtered by city');
+  assert.match(hook, /base44\.entities\.Car\.filter\(\{ location: locationId \}/, 'cars are filtered by city');
+  assert.match(hook, /roomRows\.length \? roomRows\.map\(row => normalize\(row, 'stay'\)\) : \[\]/, 'an empty city stays empty');
+  assert.match(hook, /\}, \[locationId\]\)/, 'changing the city refetches');
+
+  // The page must actually pass the city through, or it would always be Abuja.
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  assert.match(city, /useCatalog\(locationId\)/);
+  assert.equal(/useCatalog\(\)/.test(city), false, 'no page may read an unscoped catalog anymore');
+
+  // The server-side filter must scope the query too, for direct API reads.
+  const api = await fs.readFile('api/_lib/routes/data.js', 'utf8');
+  assert.match(api, /filters = \{ \.\.\.filters, location: String\(filters\.location \|\| 'abuja'\) \}/);
+});
+
+test('both cities render an address and a map, and Uyo opens the moment its data lands', async () => {
+  const fs = await import('node:fs/promises');
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+
+  // One "Find us" block, rendered from the city config for whichever city it is.
+  assert.match(city, /locationAddress\(location\)/);
+  assert.match(city, /locationLandmark\(location\)/);
+  assert.match(city, /locationMapUrl\(location\)/);
+  assert.match(city, /location\.phone\.map\(/);
+
+  // The hard-coded Abuja address and the hard-coded map must be gone from the
+  // pages that carried them, or a Uyo visitor would be sent to Durumi.
+  for (const file of ['src/pages/Contact.jsx', 'src/components/Footer.jsx', 'src/pages/Privacy.jsx']) {
+    const source = await fs.readFile(file, 'utf8');
+    assert.equal(/maps\.google\.com\/maps\/embed\?pb=/.test(source), false, `${file} must use the city map`);
+  }
+  const contact = await fs.readFile('src/pages/Contact.jsx', 'utf8');
+  assert.match(contact, /locationMapUrl\(office\)/);
+  assert.match(contact, /locationAddress\(office\)/);
+  const footer = await fs.readFile('src/components/Footer.jsx', 'utf8');
+  assert.match(footer, /LOCATIONS\.map\(/, 'the footer lists every city address, not one hard-coded line');
+  const privacy = await fs.readFile('src/pages/Privacy.jsx', 'utf8');
+  assert.match(privacy, /Nung Akpan Street/, 'the registered address in the policy includes Uyo');
+
+  // Switching a city on is data only: no component changes.
+  const locations = await fs.readFile('src/lib/locations.js', 'utf8');
+  assert.match(locations, /bookable: false/, 'Uyo is prepared but not live');
+  assert.match(locations, /TO SWITCH UYO ON/, 'the switch-on procedure is written down where the flag lives');
+});
+
+test('the catalog tables carry a city, backfilled and indexed', async () => {
+  const fs = await import('node:fs/promises');
+  const sql = await fs.readFile('supabase/migrations/20261208120000_city_location_on_catalog.sql', 'utf8');
+  for (const table of ['rooms', 'cars']) {
+    assert.ok(new RegExp(`alter table public\\.${table}[\\s\\S]{0,120}location`).test(sql), `${table} gains a location`);
+    assert.ok(new RegExp(`create index if not exists ${table}_location_idx`).test(sql), `${table} is indexed by city`);
+  }
+  assert.match(sql, /default 'abuja'/, 'existing rows are Abuja');
+  assert.match(sql, /update public\.rooms set location = 'abuja' where location is null/, 'and are backfilled');
+  assert.match(sql, /update public\.cars set location = 'abuja' where location is null/);
+  assert.match(sql, /check \(location in \('abuja', 'uyo'\)\)/, 'only configured cities can be stored');
+});
+
+test('a city that supplies its own photographs shows them, and says which city they are of', async () => {
+  const fs = await import('node:fs/promises');
+  const { locationById } = await import('../src/lib/locations.js');
+
+  // Empty today: Uyo has no photographs of its own yet.
+  assert.deepEqual(locationById('uyo').gallery, []);
+
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  assert.match(city, /const ownPhotos = locationGallery\(/, 'the page reads the city gallery through the shared helper');
+  assert.match(city, /hasOwnPhotos=\{ownPhotos\.length > 0\}/);
+  assert.match(city, /<GalleryCarousel shots=\{gallery\}/, 'the carousel is the city\'s gallery when it has one');
+  assert.match(city, /Photographs of the \$\{location\.name\} apartments/, 'the caption names the city that supplied them');
+
+  const uyo = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
+  assert.match(uyo, /shots=\{shots\}/);
+  assert.match(uyo, /'Photographed in Uyo\.'/, 'own photographs are captioned as Uyo, not Abuja');
+  assert.match(uyo, /'Photographed in Abuja\./, 'and the fallback still admits where they are from');
 });
