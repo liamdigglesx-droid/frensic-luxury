@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { LOCATIONS, chosenLocation, chooseLocation, clearLocation, subscribeToLocation } from '@/lib/locations';
 import { GALLERY } from '@/lib/gallery';
 import { useTilt } from '@/lib/threeD';
+import { TYPED_LINE, useTypewriter } from '@/hooks/useTypewriter';
 
 const GOLD = '#C9A84C';
 const ease = [0.22, 1, 0.36, 1];
@@ -31,6 +32,7 @@ const HOLD_MS = 6500;
  */
 export default function Home() {
   const navigate = useNavigate();
+  const lensRef = useRef(null);
   const [index, setIndex] = useState(0);
   // A returning visitor who already chose still sees this screen, with their
   // city marked, rather than being bounced straight past it.
@@ -45,6 +47,27 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }, []);
 
+  // The pointer moves the copy by a few pixels at most, never the page. It is
+  // cleared on leave so nothing stays nudged off-centre, and it is skipped
+  // entirely for a visitor who has asked for less motion.
+  const follow = (event) => {
+    const node = lensRef.current;
+    if (!node) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    const rect = node.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width - 0.5) * 12;
+    const y = ((event.clientY - rect.top) / rect.height - 0.5) * 8;
+    node.style.setProperty('--lens-x', `${x.toFixed(1)}px`);
+    node.style.setProperty('--lens-y', `${y.toFixed(1)}px`);
+  };
+
+  const release = () => {
+    const node = lensRef.current;
+    if (!node) return;
+    node.style.setProperty('--lens-x', '0px');
+    node.style.setProperty('--lens-y', '0px');
+  };
+
   const choose = (location) => {
     const chosen = chooseLocation(location.id);
     setPending(chosen.id);
@@ -53,42 +76,36 @@ export default function Home() {
   };
 
   return (
-    <div className="relative flex min-h-[100svh] flex-col overflow-hidden" style={{ backgroundColor: '#050505' }}>
+    <div className="frensic-stage relative flex flex-col overflow-hidden" style={{ backgroundColor: '#050505' }}>
       <Backdrop index={index} />
 
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-16 text-center sm:px-8">
-        <p className="eyebrow mb-5 sm:mb-7" style={{ color: GOLD }}>
+      <div
+        ref={lensRef}
+        onPointerMove={follow}
+        onPointerLeave={release}
+        className="frensic-stage-copy relative z-10 flex flex-1 flex-col items-center justify-center px-5 text-center sm:px-8"
+      >
+        {/* The stage is exactly one screen, so its spacing is set here in rem
+            rather than with Tailwind's mt-* ladder: a phone that cannot fit the
+            whole gesture should lose a line of prose, not the choice cards. */}
+        <p className="frensic-stage-eyebrow eyebrow" style={{ color: GOLD }}>
           Luxury Apartments &amp; Automobile Rental
         </p>
 
-        <h1
-          className="font-serif"
-          style={{
-            color: '#FFFFFF',
-            fontSize: 'clamp(2.05rem, 7.2vw, 4.6rem)',
-            fontWeight: 700,
-            letterSpacing: '-0.03em',
-            lineHeight: 1.03,
-            textShadow: '0 4px 70px rgba(0,0,0,0.95), 0 2px 10px rgba(0,0,0,0.95)',
-          }}
-        >
-          Welcome to Frensic
-          <br />
-          <span style={{ fontStyle: 'italic', color: '#D9B75E' }}>Luxury Apartments</span>
-        </h1>
+        <Greeting />
 
-        <p className="mt-6 max-w-md text-sm leading-relaxed sm:text-base" style={{ color: '#dedede', textShadow: '0 1px 14px rgba(0,0,0,0.95)' }}>
+        <p className="frensic-stage-lede" style={{ color: '#dedede', textShadow: '0 1px 14px rgba(0,0,0,0.95)' }}>
           Serviced apartments and chauffeur-driven cars. Choose where you are looking.
         </p>
 
-        <div className="mt-10 w-full max-w-2xl sm:mt-12">
-          <div className="mb-6 flex items-center justify-center gap-4">
-            <span className="h-px w-10" style={{ backgroundColor: 'rgba(201,168,76,0.5)' }} />
+        <div className="frensic-stage-choice">
+          <div className="frensic-stage-rule">
+            <span className="frensic-stage-rule-line" />
             <span className="eyebrow" style={{ color: '#e4e4e4' }}>Choose your location</span>
-            <span className="h-px w-10" style={{ backgroundColor: 'rgba(201,168,76,0.5)' }} />
+            <span className="frensic-stage-rule-line" />
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2" style={{ perspective: '1100px' }}>
+          <div className="frensic-choice-grid" style={{ perspective: '1100px' }}>
             {LOCATIONS.map(location => (
               <LocationCard
                 key={location.id}
@@ -101,7 +118,7 @@ export default function Home() {
           </div>
         </div>
 
-        <p className="mt-10 text-sm" style={{ color: '#9a9a9a' }}>
+        <p className="frensic-stage-call" style={{ color: '#9a9a9a' }}>
           Prefer to speak to someone?{' '}
           <a href="tel:+2348037068065" style={{ color: GOLD }}>+234 803 706 8065</a>
         </p>
@@ -109,6 +126,53 @@ export default function Home() {
 
       <BackdropControls index={index} onSelect={setIndex} />
     </div>
+  );
+}
+
+/**
+ * The greeting.
+ *
+ * "Welcome to Frensic" is set in white and types itself out, then erases and
+ * begins again. "Luxury Apartments" is the fixed line beneath it: the word
+ * Luxury is the one full-colour element on the screen, and it is kept alive by
+ * a slow gold sweep and a soft bloom rather than by moving, so it reads as
+ * emphasis and not as a blinking advert. The line above is given the same
+ * metrics measured in caps so nothing below it jumps when the typing changes
+ * its width — the block is the same size at every frame.
+ */
+function Greeting() {
+  const { typed, caret } = useTypewriter();
+
+  return (
+    <h1
+      className="frensic-greeting font-serif"
+      // One steady accessible name. Without it a screen reader would hear the
+      // greeting again for every letter that lands, and twice over because the
+      // complete sentence is also present to reserve the width.
+      aria-label="Welcome to Frensic Luxury Apartments"
+      style={{
+        fontSize: 'clamp(2.05rem, 7.2vw, 4.6rem)',
+        fontWeight: 700,
+        letterSpacing: '-0.03em',
+        lineHeight: 1.04,
+        transform: 'translate3d(var(--lens-x, 0px), var(--lens-y, 0px), 0)',
+        transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
+      {/* The white line. Its width is measured from the finished sentence, so
+          the underline and the line below it never shift as letters arrive. */}
+      <span className="frensic-typed-line" data-line={TYPED_LINE} aria-hidden="true">
+        <span className="frensic-typed">
+          {typed}
+          <span className={`frensic-caret${caret ? '' : ' is-resting'}`} />
+        </span>
+      </span>
+
+      <span className="frensic-luxury-line" aria-hidden="true">
+        <span className="frensic-luxury">Luxury</span>{' '}
+        <span className="frensic-rest">Apartments</span>
+      </span>
+    </h1>
   );
 }
 
@@ -133,7 +197,8 @@ function Backdrop({ index }) {
           className="absolute inset-0 h-full w-full object-cover"
           style={{
             opacity: i === index ? 1 : 0,
-            transform: i === index ? 'scale(1.05)' : 'scale(1.12)',
+            // A slow push in and out: depth without any lateral travel.
+            transform: i === index ? 'scale(1.06)' : 'scale(1.02)',
             transition: 'opacity 1800ms ease, transform 9000ms ease',
           }}
         />
