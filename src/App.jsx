@@ -12,6 +12,8 @@ import Layout from './components/Layout';
 
 // Route-level code splitting keeps the initial bundle small.
 const Home = lazy(() => import('./pages/Home'));
+const Abuja = lazy(() => import('./pages/CityServices'));
+const Uyo = lazy(() => import('./pages/Uyo'));
 const About = lazy(() => import('./pages/About'));
 const Rooms = lazy(() => import('./pages/Rooms'));
 const Cars = lazy(() => import('./pages/Cars'));
@@ -60,6 +62,8 @@ const AuthenticatedApp = () => {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
+        <Route path="/abuja" element={<Abuja location="abuja" />} />
+        <Route path="/uyo" element={<Uyo />} />
         <Route path="/about" element={<About />} />
         <Route path="/rooms" element={<Rooms />} />
         <Route path="/cars" element={<Cars />} />

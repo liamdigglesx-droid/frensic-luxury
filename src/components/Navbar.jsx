@@ -21,8 +21,8 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [site, setSite] = useState(() => chosenLocation());
 
-  // Choosing a location on the welcome screen is reversible: the badge in the
-  // navbar sends the visitor back to the choice without clearing their data.
+  // Choosing a city on the home page is reversible: the badge in the navbar
+  // sends the visitor back to the choice without clearing their data.
   useEffect(() => subscribeToLocation(() => setSite(chosenLocation())), []);
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export default function Navbar() {
           {site && (
             <button
               type="button"
-              onClick={() => { clearLocation(); if (location.pathname !== '/') { window.location.href = '/'; } }}
+              onClick={() => { clearLocation(); window.location.href = '/'; }}
               className="hidden md:flex items-center gap-2 px-3 py-2 text-[10px] tracking-[0.25em] uppercase transition-colors"
               style={{ border: '1px solid rgba(201,168,76,0.35)', color: '#C9A84C', backgroundColor: 'rgba(201,168,76,0.06)' }}
               title="Change location"

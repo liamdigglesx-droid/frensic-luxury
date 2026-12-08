@@ -10,13 +10,19 @@ export const LOCATIONS = [
     region: 'Federal Capital Territory',
     tagline: 'Serviced apartments and chauffeur-driven cars across the capital.',
     available: true,
+    bookable: true,
   },
   {
     id: 'uyo',
     name: 'Uyo',
     region: 'Akwa Ibom State',
-    tagline: 'Our second home, opening soon. Speak to us about early reservations.',
-    available: false,
+    tagline: 'Our second home. Apartments and cars, taking bookings before we open.',
+    // Selectable: visitors can look at what Uyo will offer and register their
+    // interest. Its prices and address are not confirmed yet, so nothing there
+    // is bookable and no rate is shown.
+    available: true,
+    bookable: false,
+    stage: 'Opening soon',
   },
 ];
 
