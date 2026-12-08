@@ -36,8 +36,11 @@ export default function Navbar() {
   return (
     <>
       <nav
-        className="fixed top-0 left-0 right-0 z-50 transition-all duration-500"
+        className="fixed left-0 right-0 z-50 transition-all duration-500"
         style={{
+          // Below the city bar when there is one, flush to the top when there
+          // is not. The bar publishes its own height.
+          top: 'var(--city-bar-height, 0px)',
           backgroundColor: scrolled ? 'rgba(5,5,5,0.97)' : 'transparent',
           backgroundImage: scrolled ? 'none' : 'linear-gradient(to bottom, rgba(5,5,5,0.72), rgba(5,5,5,0))',
           borderBottom: scrolled ? '1px solid rgba(255,255,255,0.06)' : 'none',
@@ -115,7 +118,7 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.25 }}
-            className="fixed inset-0 z-40 flex flex-col pt-20"
+            className="frensic-mobile-menu fixed inset-0 z-40 flex flex-col"
             style={{ backgroundColor: 'rgba(5,5,5,0.98)', backdropFilter: 'blur(20px)' }}
           >
             <div className="flex flex-col items-center justify-center flex-1 gap-8 px-8">

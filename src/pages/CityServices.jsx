@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Star, Plus, Minus, ArrowRight, Phone, MapPin } from 'lucide-react';
@@ -81,9 +81,20 @@ export default function CityServices({ location: locationId = 'abuja' }) {
 // the other one. Without it, a visitor who picked the wrong city has no route
 // out except the browser's back button.
 function CityBar({ location, isLive, onSwitch }) {
+  // The bar is fixed at the very top of the window, so everything else that is
+  // fixed has to start below it. It publishes its own height and the navbar,
+  // the mobile menu and the hero all read it: previously the navbar sat at
+  // top-0 underneath this bar and its logo was clipped by it.
+  useEffect(() => {
+    document.documentElement.style.setProperty('--city-bar-height', '2.75rem');
+    // removeProperty returns the old value, and a cleanup function must return
+    // nothing.
+    return () => { document.documentElement.style.removeProperty('--city-bar-height'); };
+  }, []);
+
   return (
     <div
-      className="fixed inset-x-0 top-0 z-[60] flex items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6"
+      className="frensic-city-bar fixed inset-x-0 top-0 z-[60] flex items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6"
       style={{ backgroundColor: 'rgba(5,5,5,0.92)', borderBottom: '1px solid rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)' }}
     >
       <span className="flex items-center gap-2" style={{ color: '#b8b8b8' }}>
