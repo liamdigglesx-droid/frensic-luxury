@@ -16,12 +16,14 @@ const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
  * headline up underneath the fixed navbar on a phone, where the logo and the
  * first line overlapped.
  */
-export default function HeroScene({ panels, children }) {
+export default function HeroScene({ panels, children, position = 'center' }) {
   const scene = useRef(null);
   const [active, setActive] = useState(0);
 
   // The photographs cross-fade slowly enough to read as a held camera move.
+  // A single photograph does not call for a timer that swaps it for itself.
   useEffect(() => {
+    if (panels.length < 2) return undefined;
     const timer = window.setInterval(() => setActive(index => (index + 1) % panels.length), 5200);
     return () => window.clearInterval(timer);
   }, [panels.length]);
@@ -93,6 +95,9 @@ export default function HeroScene({ panels, children }) {
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
             style={{
+              // A portrait photograph of a building is held on its facade
+              // rather than cropped to whatever the middle of the frame is.
+              objectPosition: position,
               opacity: index === active ? 1 : 0,
               transform: index === active ? 'scale(1)' : 'scale(1.06)',
               transition: 'opacity 1600ms ease, transform 6000ms ease',

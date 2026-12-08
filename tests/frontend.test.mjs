@@ -269,6 +269,8 @@ test('the home page is illustrated with the property\'s own photographs', async 
   const fs = await import('node:fs/promises');
   const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   const gallery = await fs.readFile('src/lib/gallery.js', 'utf8');
 
   // The photographs are the real ones, served from the site, not stock links.
@@ -414,6 +416,8 @@ test('each city shows its own services, and only a bookable city quotes prices',
 
   // The shared city page must gate every price and every booking link.
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   assert.match(city, /bookable \? `₦\$\{room\.price_per_night\.toLocaleString\(\)\}` : 'On request'/, 'unbookable cities do not quote a rate');
   assert.match(city, /bookable \? `\/book\?type=stay&room=\$\{room\.id\}` : '\/contact'/, 'unbookable cities send enquiries to Contact');
   assert.match(city, /\{bookable \? <BookingEngine \/> : <UyoNotice location=\{location\} \/>\}/, 'no date search where dates are unconfirmed');
@@ -621,6 +625,8 @@ test('the catalog is read per city, never across cities', async () => {
 
   // The page must actually pass the city through, or it would always be Abuja.
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   assert.match(city, /useCatalog\(locationId\)/);
   assert.equal(/useCatalog\(\)/.test(city), false, 'no page may read an unscoped catalog anymore');
 
@@ -632,6 +638,8 @@ test('the catalog is read per city, never across cities', async () => {
 test('both cities render an address and a map, and Uyo opens the moment its data lands', async () => {
   const fs = await import('node:fs/promises');
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
 
   // One "Find us" block, rendered from the city config for whichever city it is.
   assert.match(city, /locationAddress\(location\)/);
@@ -688,6 +696,8 @@ test('a city that supplies its own photographs shows them, and says which city t
   assert.ok(fallback.alt.length > 0 && fallback.caption.length > 0);
 
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   assert.match(city, /const ownShots = locationGallery\(location\)/, 'the page reads the city gallery through the shared helper');
   assert.match(city, /hasOwnPhotos=\{ownShots\.length > 0\}/);
   assert.match(city, /<GalleryCarousel shots=\{hasOwnPhotos \?/, 'the carousel is the city\'s gallery when it has one');
@@ -818,6 +828,8 @@ test('the city bar, the navbar and the hero stack without overlapping', async ()
   const css = await fs.readFile('src/index.css', 'utf8');
   const nav = await fs.readFile('src/components/Navbar.jsx', 'utf8');
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   const hero = await fs.readFile('src/components/three/HeroScene.jsx', 'utf8');
 
   // Two fixed bars cannot share top-0: the bar was covering the nav's wordmark.
@@ -827,8 +839,12 @@ test('the city bar, the navbar and the hero stack without overlapping', async ()
   assert.match(css, /@media \(min-width: 1024px\) \{\s*:root \{ --navbar-height: 6rem; \}/);
 
   // The bar publishes its own height and tidies up after itself.
-  assert.match(city, /document\.documentElement\.style\.setProperty\('--city-bar-height', '2\.75rem'\)/);
-  assert.match(city, /removeProperty\('--city-bar-height'\)/);
+  assert.match(bar, /document\.documentElement\.style\.setProperty\('--city-bar-height', '2\.75rem'\)/);
+  assert.match(bar, /removeProperty\('--city-bar-height'\)/);
+  // Both city pages carry the bar: the way back cannot depend on which one you
+  // happened to land on.
+  assert.match(city, /<CityBar location=\{location\}/);
+  assert.match(uyoPageForBar, /<CityBar location=\{location\}/);
   assert.match(css, /\.frensic-city-bar \{[\s\S]{0,80}min-height: 2\.75rem/);
 
   // The navbar starts below it, and no longer claims top-0.
@@ -900,16 +916,16 @@ test("Uyo's own photograph is the building, and neither page passes it off as Ab
 
   const uyoPage = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const bar = await fs.readFile('src/components/CityBar.jsx', 'utf8');
+  const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
 
-  // The masthead is the city's own building. The photograph is portrait, so on
-  // a phone it is a framed plate at its own proportions rather than a letterbox
-  // crop of a band of facade; the full-bleed backdrop is for wide screens.
-  assert.match(uyoPage, /src=\{ownPhotos\[0\]\}/);
-  assert.match(uyoPage, /objectPosition: 'center 45%'/);
-  assert.match(uyoPage, /backgroundPosition: 'center 42%'/);
-  assert.match(uyoPage, /hidden lg:block/, 'the full-bleed version is wide screens only');
-  // The photograph sits below the fixed city bar and navbar, like every page.
-  assert.match(uyoPage, /paddingTop: 'var\(--hero-top-space, 7rem\)'/);
+  // The hero is the city's own building, run through the same mechanism as
+  // Abuja's, with the facade held in frame rather than cropped to its middle.
+  assert.match(uyoPage, /<HeroScene panels=\{heroPanels\} position="center 45%">/);
+  assert.match(uyoPage, /ownShots\.map\(shot => \(\{ src: shot\.src, label: shot\.caption \}\)\)/);
+  // The section after the hero sits in normal flow, below a full-height hero
+  // that already clears the two fixed bars for it.
+  assert.equal(/paddingTop: 'var\(--hero-top-space/.test(uyoPage), false, 'the hero does the clearing, not a hand-set offset');
   // Its caption names the street it stands on.
   assert.match(uyoPage, /building on Nung Akpan Street/);
   // It no longer claims the galleries are all Uyo's.
@@ -926,4 +942,74 @@ test("Uyo's own photograph is the building, and neither page passes it off as Ab
   // And the thumb is the -sm variant, which is what the wall loads.
   assert.match(city, /thumb: src\.replace\(\/\\\.jpg\$\/, '-sm\.jpg'\)/);
   assert.ok(locationPhotoAlt(locationById('uyo'), '/gallery/uyo-front.jpg').alt.includes('four-storey'));
+});
+
+test('change location works from every city page, and on a phone', async () => {
+  const fs = await import('node:fs/promises');
+  const nav = await fs.readFile('src/components/Navbar.jsx', 'utf8');
+  const uyo = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+
+  // One action, defined once: forget the choice, then walk back to the welcome
+  // along the router. A hard reload re-fetches the bundle first, which is why
+  // the click used to look like it had done nothing.
+  assert.match(nav, /const changeLocation = \(\) => \{\s*clearLocation\(\);\s*setMenuOpen\(false\);\s*navigate\('\/', \{ replace: true \}\);/);
+  assert.equal(/window\.location\.href = '\/'/.test(nav), false, 'changing city no longer reloads the page');
+
+  // Both of the navbar's routes use it.
+  const handedToTheAction = nav.match(/onClick=\{changeLocation\}/g) || [];
+  assert.equal(handedToTheAction.length >= 2, true, 'the badge and the mobile menu share the one action');
+
+  // The badge is no longer desktop-only: on a handset the city, and the way out
+  // of it, used to be hidden behind the hamburger alone.
+  const badge = nav.slice(nav.indexOf('aria-label={`Change location.'));
+  assert.equal(/className="hidden md:flex items-center gap-2/.test(nav), false, 'the location badge is no longer hidden on phones');
+  assert.match(nav, /<span className="sm:hidden">Change<\/span>/);
+
+  // Both city pages carry a bar with the same control, so the way back never
+  // depends on which page you landed on.
+  for (const page of [city, uyo]) {
+    assert.match(page, /<CityBar location=\{location\}/);
+    assert.match(page, /clearLocation\(\);\s*navigate\('\/', \{ replace: true \}\);/);
+  }
+
+  // And the welcome screen is what forgetting the choice leads to.
+  const home = await fs.readFile('src/pages/Home.jsx', 'utf8');
+  assert.match(home, /Choose your location/);
+});
+
+test("Uyo's hero carries the same effects as Abuja's: dark overlay, copy on the front", async () => {
+  const fs = await import('node:fs/promises');
+  const uyo = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
+  const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
+  const hero = await fs.readFile('src/components/three/HeroScene.jsx', 'utf8');
+
+  // Both cities render the same scene component, so the effects cannot drift
+  // apart again: cross-fading photographs, a black gradient over them, and the
+  // copy set on the front.
+  assert.match(city, /<HeroScene panels=\{heroPanels\}>/);
+  assert.match(uyo, /<HeroScene panels=\{heroPanels\} position="center 45%">/);
+  assert.match(hero, /rgba\(5,5,5,0\.78\) 0%, rgba\(5,5,5,0\.42\) 24%, rgba\(5,5,5,0\.44\) 58%, rgba\(5,5,5,0\.92\) 100%/);
+
+  // The write-up sits over the photograph rather than beside it, protected by a
+  // shadow so it stays readable against a bright sky.
+  assert.match(uyo, /textShadow: '0 3px 60px rgba\(0,0,0,0\.85\), 0 1px 3px rgba\(0,0,0,0\.9\)'/);
+  assert.match(uyo, /Frensic Uyo/);
+  // The eyebrow names the state from the one place locations are kept, so the
+  // page cannot drift from the address it prints.
+  assert.match(uyo, /\{location\.region\} · \{opening\.headline/);
+  const { locationById } = await import('../src/lib/locations.js');
+  assert.match(locationById('uyo').region, /Akwa Ibom/);
+
+  // What cannot happen in Uyo is booking, so the notice replaces Abuja's search
+  // bar instead of being bolted on beside it.
+  assert.match(uyo, /<OpeningNotice location=\{location\} \/>/);
+  assert.match(uyo, /Not taking bookings yet/);
+  assert.equal(/Check Availability/.test(uyo), false, 'a date picker that refuses every date is not on the Uyo hero');
+
+  // A single photograph is left alone rather than cross-faded with itself.
+  assert.match(hero, /if \(panels\.length < 2\) return undefined;/);
+  // Portrait photographs are held on their facade.
+  assert.match(hero, /objectPosition: position,/);
+  assert.match(hero, /position = 'center'/);
 });

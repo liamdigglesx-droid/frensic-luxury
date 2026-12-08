@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, X, MapPin } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin } from 'lucide-react';
 import { chosenLocation, clearLocation, subscribeToLocation } from '@/lib/locations';
 
 const links = [
@@ -17,6 +16,7 @@ const links = [
 
 export default function Navbar() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [site, setSite] = useState(() => chosenLocation());
@@ -32,6 +32,15 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+
+  // Back to the welcome screen with the choice forgotten, along the router
+  // rather than a full page reload: a reload re-fetches the bundle and the
+  // public settings before the welcome appears, so the click feels ignored.
+  const changeLocation = () => {
+    clearLocation();
+    setMenuOpen(false);
+    navigate('/', { replace: true });
+  };
 
   return (
     <>
@@ -60,15 +69,23 @@ export default function Navbar() {
 
           {/* Location badge: a quiet reminder of which location is chosen, and
               the way back to the welcome screen. */}
+          {/* Which city you are looking at, and the way back to the welcome.
+              This used to be hidden on a phone, which left the hamburger as the
+              only route out of a city — so on a handset the one control the
+              visitor needed was the one control they could not see. It is now
+              shown everywhere, with a shorter label on the smallest screens. */}
           {site && (
             <button
               type="button"
-              onClick={() => { clearLocation(); window.location.href = '/'; }}
-              className="hidden md:flex items-center gap-2 px-3 py-2 text-[10px] tracking-[0.25em] uppercase transition-colors"
+              onClick={changeLocation}
+              className="ml-auto flex items-center gap-1.5 px-2.5 py-2 text-[10px] tracking-[0.18em] uppercase transition-colors md:ml-0 md:gap-2 md:px-3 md:tracking-[0.25em]"
               style={{ border: '1px solid rgba(201,168,76,0.35)', color: '#C9A84C', backgroundColor: 'rgba(201,168,76,0.06)' }}
               title="Change location"
+              aria-label={`Change location. Currently viewing ${site.name}.`}
             >
-              <MapPin size={12} /> {site.name}
+              <MapPin size={12} />
+              <span className="hidden sm:inline">{site.name}</span>
+              <span className="sm:hidden">Change</span>
             </button>
           )}
 
@@ -135,7 +152,7 @@ export default function Navbar() {
               {site && (
                 <button
                   type="button"
-                  onClick={() => { clearLocation(); window.location.href = '/'; }}
+                  onClick={changeLocation}
                   className="flex items-center gap-2 text-[11px] tracking-[0.25em] uppercase"
                   style={{ color: '#888' }}
                 >
