@@ -311,7 +311,17 @@ test('the carousel is a carousel: it advances, it stops, it can be driven', asyn
 
   // The stage is a real 3D strip: plates move on Z and rotate in space.
   assert.match(source, /perspective: '1600px'/);
-  assert.match(source, /rotateY: offset \* -26/);
+  assert.match(source, /rotateY: offset \* -24/);
+  // A CSS filter flattens 3D rendering, which is what made the active plate
+  // sit behind its neighbours: translateZ stopped mattering and the plates were
+  // painted in DOM order. Depth must be expressed as stacking order instead.
+  assert.equal(/filter: offset === 0/.test(source), false, 'no filter on the plates');
+  assert.match(source, /zIndex: distance === 0 \? 30 : 20 - distance/);
+  // The greeting screen carries the property behind it, not a black rectangle.
+  const gate = await fs.readFile('src/components/WelcomeGate.jsx', 'utf8');
+  assert.match(gate, /function Backdrop\(\)/, 'the gate has a photographic backdrop');
+  assert.match(gate, /fontWeight: 700/, 'the greeting is set bold');
+  assert.match(gate, /GALLERY\[1\]\.src/, 'the backdrop uses the property\'s own photographs');
   // The wrapped offset keeps the strip endless in both directions.
   assert.match(source, /if \(offset > count \/ 2\) offset -= count/);
 });

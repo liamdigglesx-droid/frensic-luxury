@@ -74,23 +74,32 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq }) {
           className="w-full max-w-3xl"
         >
           <p className="eyebrow mb-4 sm:mb-5" style={{ color: '#C9A84C' }}>Abuja · Apartments &amp; Cars</p>
+          {/* The greeting is the first thing anyone reads, so it is set bold and
+              large rather than as a light caption. Fraunces at 600 with its
+              optical-size axis is what makes it read as a sign rather than a
+              template headline. */}
           <h1
-            className="font-serif font-light"
+            className="font-serif"
             style={{
-              color: '#F9F9F9',
-              fontSize: 'clamp(1.75rem, 7.2vw, 5rem)',
-              lineHeight: 1.1,
-              letterSpacing: '-0.02em',
-              textShadow: '0 2px 40px rgba(0,0,0,0.7)',
+              color: '#FFFFFF',
+              fontSize: 'clamp(2.35rem, 9.2vw, 6rem)',
+              fontWeight: 600,
+              lineHeight: 1.02,
+              letterSpacing: '-0.03em',
+              textShadow: '0 3px 60px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)',
             }}
           >
-            A quiet address in a loud city,
+            A quiet address
             <br />
-            <span style={{ fontStyle: 'italic', color: '#C9A84C' }}>and a car waiting</span> downstairs.
+            in a loud city,
+            <br />
+            <span style={{ fontStyle: 'italic', fontWeight: 700, color: '#D9B75E' }}>and a car waiting</span>
+            <br />
+            downstairs.
           </h1>
           <p
-            className="mx-auto mt-4 max-w-lg text-[0.95rem] leading-relaxed sm:mt-6 sm:text-base [@media(max-height:640px)]:hidden"
-            style={{ color: '#d6d6d6', textShadow: '0 1px 12px rgba(0,0,0,0.85)' }}
+            className="mx-auto mt-5 max-w-xl text-[1rem] leading-relaxed sm:mt-6 sm:text-[1.05rem] [@media(max-height:640px)]:hidden"
+            style={{ color: '#e2e2e2', textShadow: '0 1px 14px rgba(0,0,0,0.9)' }}
           >
             Three furnished apartments and a small fleet of chauffeur-driven cars, kept to the standard we would want ourselves.
           </p>
