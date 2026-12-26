@@ -61,7 +61,7 @@ export default function BookingEngine({ location: locationProp = undefined, onLo
 
   return (
     <div
-      className="w-full max-w-4xl"
+      className="mx-auto w-full max-w-4xl"
       style={{
         backgroundColor: 'rgba(5,5,5,0.85)',
         backdropFilter: 'blur(24px)',

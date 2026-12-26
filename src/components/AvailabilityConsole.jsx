@@ -16,6 +16,17 @@ export default function AvailabilityConsole({ open = false, onOpenChange = (..._
         className="z-[70] max-h-[92svh] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto border border-white/10 bg-[#050505] p-5 text-[#F9F9F9] sm:p-8"
         overlayClassName="z-[70] bg-black/85"
         aria-describedby="availability-console-description"
+        style={{
+          // Center with inset and auto margins, not a transform. The shared
+          // dialog's enter animation also writes `transform`, which can leave
+          // the taller Abuja console visibly shifted away from the viewport's
+          // center while that animation is running.
+          inset: 0,
+          margin: 'auto',
+          height: 'fit-content',
+          transform: 'none',
+          animation: 'none',
+        }}
       >
         <DialogHeader className="pr-8 text-left">
           <p className="eyebrow mb-2" style={{ color: '#C9A84C' }}>

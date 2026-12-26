@@ -1101,3 +1101,35 @@ test('the shared availability console and catalog follow the chosen location', a
     window.close();
   }
 });
+
+test('Abuja uses the centered shared availability dialog and booking panel', async () => {
+  const { window, errors } = dom();
+  try {
+    window.history.replaceState({}, '', '/abuja');
+    window.sessionStorage.setItem('frensic_location', 'abuja');
+    window.eval(await bundle('src/main.jsx'));
+    await wait(350);
+
+    const navbarButton = [...window.document.querySelectorAll('nav button')]
+      .find(button => button.textContent.includes('Check Availability'));
+    assert.ok(navbarButton, 'Abuja has the shared navbar availability control');
+    navbarButton.click();
+    await wait(180);
+
+    const dialogs = window.document.querySelectorAll('[role="dialog"]');
+    assert.equal(dialogs.length, 1, 'Abuja opens one shared availability console');
+    const dialog = dialogs[0];
+    assert.match(dialog.textContent, /Availability · Abuja/);
+    assert.equal(dialog.style.inset, '0');
+    assert.equal(dialog.style.margin, 'auto');
+    assert.equal(dialog.style.transform, 'none');
+    assert.equal(dialog.style.animation, 'none');
+
+    const heroPanel = window.document.querySelector('[data-hero-copy] .max-w-4xl');
+    assert.ok(heroPanel, 'Abuja keeps its booking panel in the hero');
+    assert.match(heroPanel.className, /mx-auto/, 'the hero booking panel is centered');
+    assert.deepEqual(errors.filter(error => !/Could not parse CSS|not implemented|not wrapped in act|network socket disconnected/i.test(String(error))), []);
+  } finally {
+    window.close();
+  }
+});
