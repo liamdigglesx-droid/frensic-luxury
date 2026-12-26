@@ -160,7 +160,7 @@ function HomePage({ rooms: ROOMS, activeFaq, setActiveFaq, location, bookable, h
           className="mt-6 w-full sm:mt-10"
           style={{ transform: 'translateZ(60px)' }}
         >
-          {bookable ? <BookingEngine /> : <UyoNotice location={location} />}
+          {bookable ? <BookingEngine location={location} /> : <UyoNotice location={location} />}
         </motion.div>
       </HeroScene>
 

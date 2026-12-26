@@ -1,22 +1,39 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CalendarDays, Users, Car, Building2, ChevronRight } from 'lucide-react';
+import useChosenLocation from '@/hooks/useChosenLocation';
+import { LocationOpeningNotice, LocationRequired } from './LocationAccess';
 
-export default function BookingEngine() {
+export default function BookingEngine({ location: locationProp = undefined, onLocationChosen = (..._args) => {}, returnTo = undefined } = {}) {
   const navigate = useNavigate();
+  const chosen = useChosenLocation();
+  // An explicit null is meaningful: the console must not fall back to a
+  // previously remembered city when the visitor has cleared their choice.
+  const location = locationProp === undefined ? chosen : locationProp;
   const [mode, setMode] = useState('stay');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
   const [guests, setGuests] = useState(2);
+  const [error, setError] = useState('');
 
   const today = new Date().toISOString().split('T')[0];
 
   const handleSearch = () => {
+    if (!location) {
+      setError('Pick a location first to check availability.');
+      return;
+    }
+    if (!location.bookable) {
+      setError(`${location.name} is not taking bookings yet.`);
+      return;
+    }
+    setError('');
     const params = new URLSearchParams({
       type: mode,
       start: checkIn,
       end: checkOut,
       guests: String(guests),
+      location: location.id,
     });
     navigate(`/book?${params.toString()}`);
   };
@@ -33,6 +50,14 @@ export default function BookingEngine() {
     fontWeight: '500',
     minWidth: 0,
   };
+
+  // Do not even render the date controls until a city has been chosen. This
+  // is a second line of defence for the console itself, in addition to the
+  // route guard around the catalog and booking pages.
+  if (!location) {
+    return <LocationRequired compact returnTo={returnTo} onChosen={onLocationChosen} />;
+  }
+  if (!location.bookable) return <LocationOpeningNotice location={location} />;
 
   return (
     <div
@@ -159,6 +184,7 @@ export default function BookingEngine() {
           <ChevronRight size={14} className="group-hover:translate-x-1 transition-transform" />
         </button>
       </div>
+      {error && <p role="alert" className="p-4 text-sm" style={{ color: '#f87171' }}>{error}</p>}
     </div>
   );
 }

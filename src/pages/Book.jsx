@@ -13,8 +13,12 @@ import AvailabilityBadge from '@/components/AvailabilityBadge';
 import BankTransferDialog from '@/components/BankTransferDialog';
 import CarRentalCallDialog from '@/components/CarRentalCallDialog';
 import { CAR_BOOKING_PHONE_DISPLAY, CAR_BOOKING_PHONE_TEL } from '@/lib/contact';
+import useChosenLocation from '@/hooks/useChosenLocation';
+import { LocationOpeningNotice, LocationRequired } from '@/components/LocationAccess';
+
 export default function Book() {
   const navigate = useNavigate();
+  const site = useChosenLocation();
   const urlParams = new URLSearchParams(window.location.search);
   const [step, setStep] = useState(1); // 1=Type+Item, 2=Dates, 3=Details, 4=Confirm
   const [type, setType] = useState(urlParams.get('type') === 'drive' ? 'drive' : 'stay');
@@ -35,11 +39,11 @@ export default function Book() {
   const [callLoading, setCallLoading] = useState(false);
   const [availabilityChecking, setAvailabilityChecking] = useState(false);
   const [availabilityError, setAvailabilityError] = useState('');
-  const { rooms: ROOMS, cars: CARS, error: catalogError } = useCatalog();
+  const { rooms: ROOMS, cars: CARS, error: catalogError } = useCatalog(site?.bookable ? site.id : null);
   const today = new Date().toISOString().split('T')[0];
   const selectedItem = type === 'stay'
-    ? ROOMS.find(r => r.id === selectedRoom) || ROOMS[0]
-    : CARS.find(c => c.id === selectedCar) || CARS[0];
+    ? ROOMS.find(r => r.id === selectedRoom) || (selectedRoom ? null : ROOMS[0])
+    : CARS.find(c => c.id === selectedCar) || (selectedCar ? null : CARS[0]);
   const nights = startDate && endDate
     ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(startDate))) / 86400000))
     : 1;
@@ -47,37 +51,45 @@ export default function Book() {
   const chauffeurFee = chauffeur ? 30000 * nights : 0;
   const subtotal = (unitPrice || 0) * nights;
   const total = subtotal + chauffeurFee;
-  const canProceedStep1 = type && (type === 'stay' ? selectedRoom : selectedCar);
-  const canProceedStep2 = startDate && endDate && new Date(endDate) > new Date(startDate);
+  const canProceedStep1 = Boolean(site?.bookable && selectedItem && (type === 'stay' ? selectedRoom : selectedCar));
+  const canProceedStep2 = Boolean(selectedItem && startDate && endDate && new Date(endDate) > new Date(startDate));
   const canProceedStep3 = guestInfo.name && guestInfo.email && guestInfo.phone;
-  const createPendingBooking = (paymentMethod, additionalData = {}) => base44.entities.Booking.create({
-    booking_type: type,
-    item_id: selectedItem.id,
-    item_name: selectedItem.name,
-    start_date: startDate,
-    end_date: endDate,
-    guest_name: guestInfo.name,
-    guest_email: guestInfo.email,
-    guest_phone: guestInfo.phone,
-    guests_count: guests,
-    chauffeur,
-    special_requests: guestInfo.requests,
-    nights_or_days: nights,
-    unit_price: unitPrice,
-    total_amount: total,
-    payment_status: 'pending',
-    payment_method: paymentMethod,
-    ...(paymentMethod === 'bank_transfer' ? { transfer_status: 'awaiting_payment' } : {}),
-    ...additionalData,
-  });
+  const createPendingBooking = (paymentMethod, additionalData = {}) => {
+    if (!site?.bookable) throw new Error('Pick a location first before booking.');
+    if (!selectedItem) throw new Error('Choose a room or vehicle before booking.');
+    return base44.entities.Booking.create({
+      booking_type: type,
+      item_id: selectedItem.id,
+      item_name: selectedItem.name,
+      start_date: startDate,
+      end_date: endDate,
+      guest_name: guestInfo.name,
+      guest_email: guestInfo.email,
+      guest_phone: guestInfo.phone,
+      guests_count: guests,
+      chauffeur,
+      special_requests: guestInfo.requests,
+      nights_or_days: nights,
+      unit_price: unitPrice,
+      total_amount: total,
+      payment_status: 'pending',
+      payment_method: paymentMethod,
+      ...(paymentMethod === 'bank_transfer' ? { transfer_status: 'awaiting_payment' } : {}),
+      ...additionalData,
+    });
+  };
   const handleDatesNext = async () => {
+    if (!site?.bookable) {
+      setAvailabilityError('Pick a location first before checking availability.');
+      return;
+    }
     if (!canProceedStep2 || availabilityChecking) return;
     setAvailabilityError('');
     if (!isSupabaseConfigured) { setStep(3); return; }
     setAvailabilityChecking(true);
     try {
       const { data } = await base44.functions.invoke('checkAvailability', {
-        booking_type: type, item_id: selectedItem.id, start_date: startDate, end_date: endDate, guests_count: guests,
+        booking_type: type, item_id: selectedItem.id, start_date: startDate, end_date: endDate, guests_count: guests, location: site.id,
       });
       if (!data.available) throw new Error('Those dates are already reserved. Please choose different dates.');
       setStep(3);
@@ -142,6 +154,16 @@ export default function Book() {
       setPaymentError(err.message || 'Could not start a transfer booking. Please try again.');
     } finally { setTransferLoading(false); }
   };
+
+  if (!site) return <LocationRequired returnTo="/book" />;
+  if (!site.bookable) {
+    return (
+      <div className="mx-auto flex min-h-[70svh] max-w-4xl flex-col justify-center px-6 py-24">
+        <LocationOpeningNotice location={site} />
+      </div>
+    );
+  }
+
   const stepLabels = ['Select', 'Dates', 'Details', 'Confirm'];
   return (
     <div style={{ backgroundColor: '#050505', minHeight: '100vh' }}>
@@ -149,13 +171,13 @@ export default function Book() {
       <section
         className="relative h-64 flex items-end pb-12"
         style={{
-          backgroundImage: 'url(/gallery/living.jpg)',
+          backgroundImage: `url(${site.gallery?.[0] || '/gallery/living.jpg'})`,
           backgroundSize: 'cover', backgroundPosition: 'center',
         }}
       >
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(5,5,5,0.3), rgba(5,5,5,0.85))' }} />
         <div className="relative z-10 px-6 lg:px-16 w-full">
-          <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Book Now</h1>
+          <h1 className="font-serif font-light text-5xl" style={{ color: '#F9F9F9' }}>Book Now <span className="text-2xl" style={{ color: '#C9A84C' }}>· {site.name}</span></h1>
         </div>
       </section>
       {/* Stepper + Form */}
