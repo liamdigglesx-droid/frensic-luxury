@@ -107,14 +107,16 @@ function UyoPage() {
             className="font-serif"
             style={{
               color: '#FFFFFF',
-              fontSize: 'clamp(2.35rem, 9.2vw, 6rem)',
+              // The full brand name is longer than the old city-specific title;
+              // keep it compact enough for the hero copy and call-to-action on phones.
+              fontSize: 'clamp(1.8rem, 7.5vw, 5rem)',
               fontWeight: 600,
               lineHeight: 1.02,
               letterSpacing: '-0.03em',
               textShadow: '0 3px 60px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)',
             }}
           >
-            Frensic Uyo
+            Frensic Luxury Apartment
           </h1>
           <p
             className="mx-auto mt-5 max-w-xl text-[1rem] leading-relaxed sm:mt-6 sm:text-[1.05rem] [@media(max-height:640px)]:hidden"

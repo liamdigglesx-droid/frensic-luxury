@@ -1011,7 +1011,8 @@ test("Uyo's hero carries the same effects as Abuja's: dark overlay, copy on the 
   // The write-up sits over the photograph rather than beside it, protected by a
   // shadow so it stays readable against a bright sky.
   assert.match(uyo, /textShadow: '0 3px 60px rgba\(0,0,0,0\.85\), 0 1px 3px rgba\(0,0,0,0\.9\)'/);
-  assert.match(uyo, /Frensic Uyo/);
+  assert.match(uyo, /Frensic Luxury Apartment/);
+  assert.doesNotMatch(uyo, /Frensic Uyo/);
   // The eyebrow names the state from the one place locations are kept, so the
   // page cannot drift from the address it prints.
   assert.match(uyo, /\{location\.region\} · \{opening\.headline/);
@@ -1054,7 +1055,8 @@ test('the shared availability console and catalog follow the chosen location', a
     await wait(700);
     assert.equal(window.location.pathname, '/uyo');
     assert.equal(window.sessionStorage.getItem('frensic_location'), 'uyo');
-    assert.match(window.document.body.textContent, /Frensic Uyo/);
+    assert.match(window.document.body.textContent, /Frensic Luxury Apartment/);
+    assert.doesNotMatch(window.document.body.textContent, /Frensic Uyo/);
     assert.match(window.document.body.textContent, /Not taking bookings yet/);
 
     // The same console explains Uyo's opening state instead of offering a
