@@ -116,7 +116,7 @@ function UyoPage() {
               textShadow: '0 3px 60px rgba(0,0,0,0.85), 0 1px 3px rgba(0,0,0,0.9)',
             }}
           >
-            Frensic Luxury Apartment
+            Frensic Luxury Apartment, Uyo
           </h1>
           <p
             className="mx-auto mt-5 max-w-xl text-[1rem] leading-relaxed sm:mt-6 sm:text-[1.05rem] [@media(max-height:640px)]:hidden"
