@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, MapPin } from 'lucide-react';
+import { Menu, X, MapPin, CalendarDays } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { chosenLocation, clearLocation, subscribeToLocation } from '@/lib/locations';
+import { clearLocation } from '@/lib/locations';
+import useChosenLocation from '@/hooks/useChosenLocation';
 
 const links = [
   { label: 'Home', path: '/' },
@@ -14,16 +15,15 @@ const links = [
   { label: 'Contact', path: '/contact' },
 ];
 
-export default function Navbar() {
+export default function Navbar({ onCheckAvailability = () => {} }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [site, setSite] = useState(() => chosenLocation());
+  const site = useChosenLocation();
 
   // Choosing a city on the home page is reversible: the badge in the navbar
   // sends the visitor back to the choice without clearing their data.
-  useEffect(() => subscribeToLocation(() => setSite(chosenLocation())), []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -90,7 +90,7 @@ export default function Navbar() {
           )}
 
           {/* Desktop Links */}
-          <div className="hidden lg:flex items-center gap-8">
+          <div className="hidden lg:flex items-center gap-5 xl:gap-8">
             {links.map(({ label, path }) => (
               <Link
                 key={path}
@@ -107,15 +107,27 @@ export default function Navbar() {
 
           {/* CTA + Hamburger */}
           <div className="flex items-center gap-4">
-            <Link
-              to="/book"
-              className="hidden lg:flex items-center px-6 h-11 text-sm tracking-[0.15em] uppercase font-semibold transition-all duration-200"
-              style={{ backgroundColor: '#C9A84C', color: '#050505' }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#b8943e'; }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
-            >
-              Book Now
-            </Link>
+            <div className="hidden lg:flex items-center gap-2">
+              <Link
+                to="/book"
+                className="flex items-center px-4 h-11 text-xs tracking-[0.12em] uppercase font-semibold transition-all duration-200"
+                style={{ border: '1px solid rgba(201,168,76,0.45)', color: '#C9A84C' }}
+              >
+                Book Now
+              </Link>
+              <button
+                type="button"
+                onClick={onCheckAvailability}
+                aria-label="Check Availability"
+                title="Check Availability"
+                className="flex items-center gap-2 px-3 h-11 text-xs tracking-[0.12em] uppercase font-semibold transition-all duration-200"
+                style={{ backgroundColor: '#C9A84C', color: '#050505' }}
+                onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#b8943e'; }}
+                onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
+              >
+                <CalendarDays size={14} /><span className="hidden xl:inline">Check Availability</span>
+              </button>
+            </div>
             <button
               onClick={() => setMenuOpen(!menuOpen)}
               className="lg:hidden p-2"
@@ -159,13 +171,24 @@ export default function Navbar() {
                   <MapPin size={12} /> {site.name} — change
                 </button>
               )}
-              <Link
-                to="/book"
-                className="mt-4 px-10 h-14 flex items-center text-sm tracking-[0.2em] uppercase font-medium"
-                style={{ backgroundColor: '#C9A84C', color: '#050505' }}
-                            >
-                              Book Now
-                            </Link>
+              <div className="mt-4 flex w-full max-w-sm gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setMenuOpen(false); onCheckAvailability(); }}
+                  aria-label="Check Availability"
+                  className="flex h-14 flex-1 items-center justify-center gap-2 px-2 text-[10px] tracking-[0.08em] uppercase font-medium"
+                  style={{ backgroundColor: '#C9A84C', color: '#050505' }}
+                >
+                  <CalendarDays size={14} /> Check Availability
+                </button>
+                <Link
+                  to="/book"
+                  className="flex h-14 flex-1 items-center justify-center px-2 text-[10px] tracking-[0.08em] uppercase font-medium"
+                  style={{ border: '1px solid rgba(201,168,76,0.45)', color: '#C9A84C' }}
+                >
+                  Book Now
+                </Link>
+              </div>
             </div>
           </motion.div>
         )}

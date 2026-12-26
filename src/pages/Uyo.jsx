@@ -210,7 +210,7 @@ function UyoPage() {
               {[...rooms, ...cars].map(item => (
                 <Link
                   key={item.id}
-                  to={`/book?type=${item.price_per_night ? 'stay' : 'drive'}&room=${item.id}&location=uyo`}
+                  to={location.bookable ? `/book?type=${item.price_per_night ? 'stay' : 'drive'}&room=${item.id}&location=uyo` : '/contact'}
                   className="group block"
                 >
                   <div className="relative aspect-[4/3] overflow-hidden">
@@ -218,7 +218,9 @@ function UyoPage() {
                   </div>
                   <h3 className="mt-3 font-serif text-xl font-light" style={{ color: '#F9F9F9' }}>{item.name}</h3>
                   <p className="text-sm" style={{ color: '#a8a8a8' }}>
-                    {item.price_per_night ? `₦${item.price_per_night.toLocaleString()} per night` : `₦${item.price_per_day?.toLocaleString()} per day`}
+                    {location.bookable
+                      ? item.price_per_night ? `₦${item.price_per_night.toLocaleString()} per night` : `₦${item.price_per_day?.toLocaleString()} per day`
+                      : 'On request'}
                   </p>
                 </Link>
               ))}

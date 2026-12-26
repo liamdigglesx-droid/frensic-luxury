@@ -45,16 +45,31 @@ function dom(externalCalls = null) {
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-test('application boots without the former stray-token crash and routes with React Router 7', async () => {
+test('application boots, gates an unchosen catalog, and routes after a location choice', async () => {
   const { window, errors } = dom();
   window.eval(await bundle('src/main.jsx'));
   await wait(250);
   assert.ok(window.document.querySelector('#root').children.length > 0);
   assert.ok(!errors.some(error => /ReferenceError|v is not defined/.test(String(error))));
+
+  for (const path of ['/rooms', '/cars', '/book', '/abuja', '/uyo']) {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new window.PopStateEvent('popstate'));
+    await wait(220);
+    assert.match(window.document.body.textContent, /Pick a location first/, `${path} asks for a location`);
+    assert.doesNotMatch(window.document.body.textContent, /Royal Haven|Luxe Manor|Luxurious Style|Premium Style/, `${path} leaks no inventory`);
+  }
+
+  // Choosing from the gate returns to the requested catalog with Abuja's own
+  // inventory, rather than exposing the old unscoped default.
   window.history.pushState({}, '', '/rooms');
   window.dispatchEvent(new window.PopStateEvent('popstate'));
-  await wait(250);
+  await wait(220);
+  window.document.querySelector('[aria-label="Choose Abuja"]').click();
+  await wait(600);
+  assert.equal(window.sessionStorage.getItem('frensic_location'), 'abuja');
   assert.match(window.document.body.textContent, /Royal Haven|Luxe Manor/);
+
   window.history.pushState({}, '', '/book');
   window.dispatchEvent(new window.PopStateEvent('popstate'));
   await wait(250);
@@ -405,7 +420,8 @@ test('each city shows its own services, and only a bookable city quotes prices',
   const app = await fs.readFile('src/App.jsx', 'utf8');
   assert.match(app, /<Route path="\/abuja" element=\{<Abuja location="abuja" \/>\} \/>/);
   assert.match(app, /<Route path="\/uyo" element=\{<Uyo \/>\} \/>/);
-  assert.equal(/WelcomeGate/.test(app), false, 'the gate is gone: the home page is the welcome');
+  const layout = await fs.readFile('src/components/Layout.jsx', 'utf8');
+  assert.match(layout, /<LocationGate>[\s\S]*<Outlet \/>[\s\S]*<\/LocationGate>/, 'the public outlet is protected by one shared gate');
 
   const { LOCATIONS } = await import('../src/lib/locations.js');
   const abuja = LOCATIONS.find(item => item.id === 'abuja');
@@ -420,7 +436,7 @@ test('each city shows its own services, and only a bookable city quotes prices',
   const uyoPageForBar = await fs.readFile('src/pages/Uyo.jsx', 'utf8');
   assert.match(city, /bookable \? `₦\$\{room\.price_per_night\.toLocaleString\(\)\}` : 'On request'/, 'unbookable cities do not quote a rate');
   assert.match(city, /bookable \? `\/book\?type=stay&room=\$\{room\.id\}` : '\/contact'/, 'unbookable cities send enquiries to Contact');
-  assert.match(city, /\{bookable \? <BookingEngine \/> : <UyoNotice location=\{location\} \/>\}/, 'no date search where dates are unconfirmed');
+  assert.match(city, /\{bookable \? <BookingEngine location=\{location\} \/> : <UyoNotice location=\{location\} \/>\}/, 'no date search where dates are unconfirmed');
 
   // Uyo's own page must show the confirmed street address, and must not invent
   // a rate or a date.
@@ -616,12 +632,13 @@ test('the catalog is read per city, never across cities', async () => {
   assert.equal([...ROOMS, ...CARS].every(row => row.location === 'abuja'), true, 'every seed row names its city');
 
   const hook = await fs.readFile('src/hooks/useCatalog.js', 'utf8');
-  assert.match(hook, /export default function useCatalog\(locationId = 'abuja'\)/, 'the hook takes a city');
+  assert.match(hook, /export default function useCatalog\(locationId\)/, 'the hook takes an explicit city');
+  assert.equal(/locationId = 'abuja'/.test(hook), false, 'there is no implicit Abuja default');
   assert.match(hook, /row\.location \|\| 'abuja'\) === locationId/, 'seeds are filtered by city');
-  assert.match(hook, /base44\.entities\.Room\.filter\(\{ location: locationId \}/, 'rooms are filtered by city');
-  assert.match(hook, /base44\.entities\.Car\.filter\(\{ location: locationId \}/, 'cars are filtered by city');
-  assert.match(hook, /roomRows\.length \? roomRows\.map\(row => normalize\(row, 'stay'\)\) : \[\]/, 'an empty city stays empty');
-  assert.match(hook, /\}, \[locationId\]\)/, 'changing the city refetches');
+  assert.match(hook, /base44\.entities\.Room\.filter\(\{ location: key \}/, 'rooms are filtered by city');
+  assert.match(hook, /base44\.entities\.Car\.filter\(\{ location: key \}/, 'cars are filtered by city');
+  assert.match(hook, /rooms: roomRows\.length \? roomRows\.map\(row => normalize\(row, 'stay'\)\) : \[\]/, 'an empty city stays empty');
+  assert.match(hook, /\}, \[key\]\)/, 'changing the city refetches');
 
   // The page must actually pass the city through, or it would always be Abuja.
   const city = await fs.readFile('src/pages/CityServices.jsx', 'utf8');
@@ -1012,4 +1029,73 @@ test("Uyo's hero carries the same effects as Abuja's: dark overlay, copy on the 
   // Portrait photographs are held on their facade.
   assert.match(hero, /objectPosition: position,/);
   assert.match(hero, /position = 'center'/);
+});
+
+test('the shared availability console and catalog follow the chosen location', async () => {
+  const { window, errors } = dom();
+  const clickButton = (label) => {
+    const button = [...window.document.querySelectorAll('button')].find(item => item.textContent.includes(label));
+    assert.ok(button, `expected a button containing ${label}`);
+    button.click();
+  };
+
+  try {
+    window.eval(await bundle('src/main.jsx'));
+    await wait(300);
+
+    // The console is available from the welcome view, but it cannot expose a
+    // date form before a location has been chosen.
+    clickButton('Check Availability');
+    await wait(180);
+    assert.match(window.document.body.textContent, /Pick a location first/);
+    assert.equal(window.document.querySelectorAll('input[type="date"]').length, 0);
+
+    clickButton('Choose Uyo');
+    await wait(700);
+    assert.equal(window.location.pathname, '/uyo');
+    assert.equal(window.sessionStorage.getItem('frensic_location'), 'uyo');
+    assert.match(window.document.body.textContent, /Frensic Uyo/);
+    assert.match(window.document.body.textContent, /Not taking bookings yet/);
+
+    // The same console explains Uyo's opening state instead of offering a
+    // booking form or Abuja's dates.
+    clickButton('Check Availability');
+    await wait(180);
+    assert.match(window.document.body.textContent, /Not taking bookings yet/);
+    assert.equal(window.document.querySelectorAll('input[type="date"]').length, 0);
+    const close = [...window.document.querySelectorAll('button')].find(button => button.textContent.includes('Close'));
+    assert.ok(close, 'the console can be closed');
+    close.click();
+    await wait(250);
+
+    // A direct booking URL is also closed while Uyo is opening soon.
+    window.history.pushState({}, '', '/book');
+    window.dispatchEvent(new window.PopStateEvent('popstate'));
+    await wait(300);
+    assert.match(window.document.body.textContent, /Not taking bookings yet/);
+    assert.doesNotMatch(window.document.body.textContent, /What are you booking\?/);
+
+    // Uyo's Rooms view is empty, not a relabelled Abuja catalog.
+    window.history.pushState({}, '', '/rooms');
+    window.dispatchEvent(new window.PopStateEvent('popstate'));
+    await wait(450);
+    assert.match(window.document.body.textContent, /Uyo · Stays/);
+    assert.doesNotMatch(window.document.body.textContent, /Royal Haven|Luxe Manor/);
+
+    // Clearing the choice immediately locks Cars again.
+    const change = window.document.querySelector('[aria-label^="Change location"]');
+    assert.ok(change, 'the chosen city has a change-location control');
+    change.click();
+    await wait(400);
+    assert.equal(window.sessionStorage.getItem('frensic_location'), null);
+    window.history.pushState({}, '', '/cars');
+    window.dispatchEvent(new window.PopStateEvent('popstate'));
+    await wait(300);
+    assert.match(window.document.body.textContent, /Pick a location first/);
+    assert.doesNotMatch(window.document.body.textContent, /Luxurious Style|Premium Style/);
+
+    assert.deepEqual(errors.filter(error => !/Could not parse CSS|not implemented|not wrapped in act|network socket disconnected/i.test(String(error))), []);
+  } finally {
+    window.close();
+  }
 });

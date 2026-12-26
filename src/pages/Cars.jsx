@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import PageHeader from '@/components/PageHeader';
 import { ImageMarquee } from '@/components/three/PhotoWall';
@@ -8,12 +8,16 @@ import { Gauge, Zap, Users, Settings2, CheckCircle, Search, SlidersHorizontal, X
 import useCatalog from '@/hooks/useCatalog';
 import AvailabilityBadge from '@/components/AvailabilityBadge';
 import CarRentalCallDialog from '@/components/CarRentalCallDialog';
+import useChosenLocation from '@/hooks/useChosenLocation';
+import { LocationOpeningNotice, LocationRequired } from '@/components/LocationAccess';
 
 const SEAT_OPTIONS = ['Any', '4', '5', '7+'];
 
 export default function Cars() {
   const navigate = useNavigate();
-  const { cars: CARS, error: catalogError } = useCatalog();
+  const site = useChosenLocation();
+  const { cars: CARS, error: catalogError } = useCatalog(site?.id);
+  const canBook = Boolean(site?.bookable);
   const STYLE_OPTIONS = ['Any', ...new Set(CARS.map(c => c.style).filter(Boolean))];
   const [search, setSearch] = useState('');
   const [seatFilter, setSeatFilter] = useState('Any');
@@ -42,15 +46,24 @@ export default function Cars() {
     setMaxPrice('');
   };
 
+  if (!site) return <LocationRequired returnTo="/cars" />;
+
   return (
     <div style={{ backgroundColor: '#050505' }}>
       <PageHeader
-        eyebrow="Abuja · Cars"
-        title="A small fleet, each with a driver"
-        intro="Serviced, insured, and priced per day including fuel and a chauffeur. Choose the car, not a package."
-        image="https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/6e5a5ceee_generated_3119a26d.png"
+        eyebrow={`${site.name} · Cars`}
+        title={site.id === 'abuja' ? 'A small fleet, each with a driver' : `Cars in ${site.name}`}
+        intro={canBook
+          ? 'Serviced, insured, and priced per day including fuel and a chauffeur. Choose the car, not a package.'
+          : `Browse the vehicles published for ${site.name}. Rates and reservations open when this location is ready.`}
+        image={site.gallery?.[0] || '/gallery/front.jpg'}
       />
 
+      {!canBook && (
+        <div className="px-6 pt-6 lg:px-16">
+          <LocationOpeningNotice location={site} />
+        </div>
+      )}
       {catalogError && <p role="alert" className="px-6 pt-6 text-sm text-destructive">{catalogError}</p>}
       {/* Search & Filters */}
       <section className="px-6 lg:px-16 pt-12 pb-0">
@@ -155,8 +168,12 @@ export default function Cars() {
           {filtered.length === 0 ? (
             <div className="text-center py-24">
               <SlidersHorizontal size={40} className="mx-auto mb-4" style={{ color: '#333' }} />
-              <p className="text-lg font-serif mb-2" style={{ color: '#aaaaaa' }}>No vehicles match your filters</p>
-              <button onClick={clearFilters} className="text-sm underline" style={{ color: '#C9A84C' }}>Clear all filters</button>
+              <p className="text-lg font-serif mb-2" style={{ color: '#aaaaaa' }}>
+                {canBook ? 'No vehicles match your filters' : `No vehicles have been published for ${site.name} yet`}
+              </p>
+              {canBook
+                ? <button onClick={clearFilters} className="text-sm underline" style={{ color: '#C9A84C' }}>Clear all filters</button>
+                : <Link to="/contact" className="text-sm underline" style={{ color: '#C9A84C' }}>Contact us about opening</Link>}
             </div>
           ) : (
             <div className="space-y-24">
@@ -182,7 +199,7 @@ export default function Cars() {
                           <span className="eyebrow px-3 py-1.5" style={{ backgroundColor: '#C9A84C', color: '#050505' }}>
                             {car.style}
                           </span>
-                          <AvailabilityBadge itemId={car.id} bookingType="drive" />
+                          {canBook && <AvailabilityBadge itemId={car.id} bookingType="drive" />}
                         </div>
                       }
                     />
@@ -225,21 +242,31 @@ export default function Cars() {
 
                     <div className="flex items-center justify-between" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '1.5rem' }}>
                       <div>
-                        <div className="text-[10px] tracking-widest uppercase mb-1" style={{ color: '#aaaaaa' }}>From</div>
+                        <div className="text-[10px] tracking-widest uppercase mb-1" style={{ color: '#aaaaaa' }}>{canBook ? 'From' : 'Rates'}</div>
                         <div className="font-serif text-2xl" style={{ color: '#F9F9F9' }}>
-                          ₦{car.price_per_day.toLocaleString()} <span className="text-sm font-sans" style={{ color: '#aaaaaa' }}>/ day</span>
+                          {canBook ? `₦${car.price_per_day.toLocaleString()}` : 'On request'} {canBook && <span className="text-sm font-sans" style={{ color: '#aaaaaa' }}>/ day</span>}
                         </div>
                       </div>
-                      <button
-                        onClick={() => setShowBookingModal(true)}
-                        aria-label={`Book ${car.name} — opens booking contact modal`}
-                        className="px-8 h-12 flex items-center text-xs tracking-[0.15em] uppercase font-medium transition-all"
-                        style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
-                        onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
-                        onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
-                      >
-                        Book This Car
-                      </button>
+                      {canBook ? (
+                        <button
+                          onClick={() => setShowBookingModal(true)}
+                          aria-label={`Book ${car.name} — opens booking contact modal`}
+                          className="px-8 h-12 flex items-center text-xs tracking-[0.15em] uppercase font-medium transition-all"
+                          style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
+                          onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
+                          onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
+                        >
+                          Book This Car
+                        </button>
+                      ) : (
+                        <Link
+                          to="/contact"
+                          className="px-8 h-12 flex items-center text-xs tracking-[0.15em] uppercase font-medium transition-all"
+                          style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
+                        >
+                          Enquire
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </motion.div>
@@ -274,26 +301,38 @@ export default function Cars() {
             <p className="text-sm leading-relaxed mb-8" style={{ color: '#aaaaaa' }}>
               Why settle when the road still has more to offer? Whether it's one more day or an entire week, your perfect ride is ready.
             </p>
-            <button
-              onClick={() => setShowBookingModal(true)}
-              aria-label="Extend rental — opens booking contact modal"
-              className="inline-flex px-8 h-12 items-center text-xs tracking-[0.2em] uppercase font-medium transition-all"
-              style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
-            >
-              Extend My Rental Today
-            </button>
+            {canBook ? (
+              <button
+                onClick={() => setShowBookingModal(true)}
+                aria-label="Extend rental — opens booking contact modal"
+                className="inline-flex px-8 h-12 items-center text-xs tracking-[0.2em] uppercase font-medium transition-all"
+                style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
+                onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
+                onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
+              >
+                Extend My Rental Today
+              </button>
+            ) : (
+              <Link
+                to="/contact"
+                className="inline-flex px-8 h-12 items-center text-xs tracking-[0.2em] uppercase font-medium"
+                style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
+              >
+                Enquire about a rental
+              </Link>
+            )}
           </div>
         </div>
       </section>
 
       {/* Car Booking Modal */}
-      <CarRentalCallDialog
-        open={showBookingModal}
-        onOpenChange={setShowBookingModal}
-        onReturnHome={() => navigate('/')}
-      />
+      {canBook && (
+        <CarRentalCallDialog
+          open={showBookingModal}
+          onOpenChange={setShowBookingModal}
+          onReturnHome={() => navigate('/')}
+        />
+      )}
     </div>
   );
 }

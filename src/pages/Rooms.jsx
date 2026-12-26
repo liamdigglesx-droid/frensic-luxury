@@ -6,12 +6,16 @@ import LayeredImage from '@/components/three/LayeredImage';
 import { Users, Maximize2, BedDouble, Star, Search, SlidersHorizontal, X, ArrowRight } from 'lucide-react';
 import useCatalog from '@/hooks/useCatalog';
 import AvailabilityBadge from '@/components/AvailabilityBadge';
+import useChosenLocation from '@/hooks/useChosenLocation';
+import { LocationOpeningNotice, LocationRequired } from '@/components/LocationAccess';
 
 const BEDROOM_OPTIONS = ['Any', '3', '4', '5+'];
 const GUEST_OPTIONS = ['Any', '1-4', '5-8', '9+'];
 
 export default function Rooms() {
-  const { rooms: ROOMS, error: catalogError } = useCatalog();
+  const site = useChosenLocation();
+  const { rooms: ROOMS, error: catalogError } = useCatalog(site?.id);
+  const canBook = Boolean(site?.bookable);
   const [search, setSearch] = useState('');
   const [bedroomFilter, setBedroomFilter] = useState('Any');
   const [guestFilter, setGuestFilter] = useState('Any');
@@ -46,15 +50,26 @@ export default function Rooms() {
     setMaxPrice('');
   };
 
+  // This guard also protects the page if it is rendered outside the router
+  // guard (for example, in a future embedded view).
+  if (!site) return <LocationRequired returnTo="/rooms" />;
+
   return (
     <div style={{ backgroundColor: '#050505' }}>
       <PageHeader
-        eyebrow="Abuja · Stays"
-        title="Three apartments, furnished the same way"
-        intro="Royal Haven, The Majestic Deluxe and The Luxe Manor differ in size, not in standard. Every rate includes daily servicing, WiFi and parking."
-        image="https://media.base44.com/images/public/6a5537674461cdc7bdad66cf/9c3a71054_generated_30df4f42.png"
+        eyebrow={`${site.name} · Stays`}
+        title={site.id === 'abuja' ? 'Three apartments, furnished the same way' : `Apartments in ${site.name}`}
+        intro={site.id === 'abuja'
+          ? 'Royal Haven, The Majestic Deluxe and The Luxe Manor differ in size, not in standard. Every rate includes daily servicing, WiFi and parking.'
+          : `Browse the apartments published for ${site.name}. Rates and availability are shown only for this location.`}
+        image={site.gallery?.[0] || '/gallery/front.jpg'}
       />
 
+      {!canBook && (
+        <div className="px-6 pt-6 lg:px-16">
+          <LocationOpeningNotice location={site} />
+        </div>
+      )}
       {catalogError && <p role="alert" className="px-6 pt-6 text-sm text-destructive">{catalogError}</p>}
       {/* Search & Filters */}
       <section className="px-6 lg:px-16 pt-12 pb-0">
@@ -160,8 +175,12 @@ export default function Rooms() {
           {filtered.length === 0 ? (
             <div className="text-center py-24">
               <SlidersHorizontal size={40} className="mx-auto mb-4" style={{ color: '#333' }} />
-              <p className="text-lg font-serif mb-2" style={{ color: '#aaaaaa' }}>No suites match your filters</p>
-              <button onClick={clearFilters} className="text-sm underline" style={{ color: '#C9A84C' }}>Clear all filters</button>
+              <p className="text-lg font-serif mb-2" style={{ color: '#aaaaaa' }}>
+                {canBook ? 'No suites match your filters' : `No apartments have been published for ${site.name} yet`}
+              </p>
+              {canBook
+                ? <button onClick={clearFilters} className="text-sm underline" style={{ color: '#C9A84C' }}>Clear all filters</button>
+                : <Link to="/contact" className="text-sm underline" style={{ color: '#C9A84C' }}>Contact us about opening</Link>}
             </div>
           ) : (
             <div className="space-y-24">
@@ -191,7 +210,7 @@ export default function Rooms() {
                           <span className="eyebrow px-3 py-1.5" style={{ backgroundColor: '#C9A84C', color: '#050505' }}>
                             {room.tagline}
                           </span>
-                          <AvailabilityBadge itemId={room.id} bookingType="stay" />
+                          {canBook && <AvailabilityBadge itemId={room.id} bookingType="stay" />}
                         </div>
                       }
                     />
@@ -231,19 +250,19 @@ export default function Rooms() {
 
                     <div className="flex items-center justify-between" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '1.5rem' }}>
                       <div>
-                        <div className="text-[10px] tracking-widest uppercase mb-1" style={{ color: '#aaaaaa' }}>Starting From</div>
+                        <div className="text-[10px] tracking-widest uppercase mb-1" style={{ color: '#aaaaaa' }}>{canBook ? 'Starting From' : 'Rates'}</div>
                         <div className="font-serif text-2xl" style={{ color: '#F9F9F9' }}>
-                          ₦{room.price_per_night.toLocaleString()} <span className="text-sm font-sans" style={{ color: '#aaaaaa' }}>/ night</span>
+                          {canBook ? `₦${room.price_per_night.toLocaleString()}` : 'On request'} {canBook && <span className="text-sm font-sans" style={{ color: '#aaaaaa' }}>/ night</span>}
                         </div>
                       </div>
                       <Link
-                        to={`/book?type=stay&room=${room.id}`}
+                        to={canBook ? `/book?type=stay&room=${room.id}&location=${site.id}` : '/contact'}
                         className="px-8 h-12 flex items-center text-xs tracking-[0.15em] uppercase font-medium transition-all"
                         style={{ backgroundColor: '#C9A84C', color: '#F9F9F9' }}
                         onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#a8873a'; }}
                         onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#C9A84C'; }}
                       >
-                        Book This Suite
+                        {canBook ? 'Book This Suite' : 'Enquire'}
                       </Link>
                     </div>
                   </div>
