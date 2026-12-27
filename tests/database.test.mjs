@@ -464,7 +464,8 @@ test('the review queue asks once, and only after a paid stay has ended', async (
   await stay('FL-RVW00001', { start: '2030-06-10', end: '2030-06-12' });
   // Checkout is 11:00 Lagos, which is 10:00 UTC in June.
   assert.deepEqual(await due('2030-06-12T12:00:00Z'), [], 'two hours after checkout is too soon to ask');
-  assert.deepEqual(await due('2030-06-12T17:00:00Z'), ['FL-RVW00001'], 'the morning after checkout the guest is asked');
+  assert.deepEqual(await due('2030-06-13T06:00:00Z'), [], 'the departure email goes out first; the ask waits a sweep');
+  assert.deepEqual(await due('2030-06-13T20:00:00Z'), ['FL-RVW00001'], 'the morning after the departure email the guest is asked');
   assert.deepEqual(await due('2030-07-10T17:00:00Z'), [], 'a month later the question is no longer useful');
 
   // Unpaid, cancelled, already asked and still-running stays are never queued.
@@ -474,13 +475,13 @@ test('the review queue asks once, and only after a paid stay has ended', async (
   await stay('FL-RVW00005', { start: '2030-11-10', end: '2030-11-12', status: 'checked_in' });
   assert.deepEqual(await due('2030-10-13T09:00:00Z'), [], 'nothing outstanding is asked twice');
   assert.deepEqual(await due('2030-11-09T09:00:00Z'), [], 'a stay that has not ended is not asked about');
-  assert.deepEqual(await due('2030-11-13T09:00:00Z'), ['FL-RVW00005']);
+  assert.deepEqual(await due('2030-11-14T09:00:00Z'), ['FL-RVW00005']);
 
   // An answered stay leaves the queue for good, and one stay gets one review.
   const main = (await db.query(`select id, item_name from public.bookings where booking_reference = 'FL-RVW00001'`)).rows[0];
   await db.exec(`insert into public.reviews (guest_name, body, rating, booking_id, status)
     values ('Ada Obi','Quiet, spotless, and the view at dawn.','5','${main.id}','pending')`);
-  assert.deepEqual(await due('2030-06-12T17:00:00Z'), [], 'an answered stay is not asked again');
+  assert.deepEqual(await due('2030-06-13T20:00:00Z'), [], 'an answered stay is not asked again');
   await assert.rejects(
     db.exec(`insert into public.reviews (guest_name, body, rating, booking_id) values ('Ada Obi','Second review.','4','${main.id}')`),
     /duplicate key|unique/i,

@@ -145,7 +145,7 @@ Four moments. The three arrivals and departures go to the **guest**, the
 | `checkin_24h` | Arrival within 24 hours | Your stay at … starts tomorrow | guest + team |
 | `checkin_2h` | Arrival within 2 hours | Check-in opens in 2 hours | guest + team |
 | `checkout` | Check-out time has passed | Check-out today | guest + team |
-| `review` | 6 hours to 21 days after check-out | How was your stay at …? | guest only |
+| `review` | 30 hours to 21 days after check-out | How was your stay at …? | guest only |
 
 Each kind has its own `…_sent_at` column on the booking, so a sweep can run as
 often as you like without sending the same email twice. The checkout sweep also
@@ -157,7 +157,10 @@ an apartment's "Unavailable" countdown running past its own end.
 The morning after a guest checks out, the same sweep emails them one question:
 *how was your stay?* The email carries a single gold **Rate your stay** button.
 A stay is only asked about once, and only when it was paid for, is not cancelled,
-has not already been answered, and ended between six hours and three weeks ago.
+has not already been answered, and ended between thirty hours and three weeks
+ago. Thirty hours is deliberate: the sweep has already sent "check-out is today"
+on its first pass after departure, and a guest should not get both in one
+morning.
 
 - The link (`/review?b=<booking>&t=<token>`) needs no account and no location:
   the guest opens it on their phone and is done in under a minute.

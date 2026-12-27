@@ -27,10 +27,13 @@ comment on column public.bookings.review_token_hash is
 comment on column public.reviews.booking_id is
   'The stay this review came from, when the guest was asked by email. Null for reviews written on the site.';
 
--- A stay is worth asking about once the guest has actually left: six hours after
--- checkout gives them time to get home, and three weeks is the point past which
--- the question stops being useful. Unpaid, cancelled and already-answered stays
--- are never queued.
+-- A stay is worth asking about once the guest has actually left. Thirty hours,
+-- not six, because the daily sweep already emails "check-out is today" on the
+-- first pass after departure: asking the same guest the same question in the
+-- same sweep reads like a machine. With a 07:00 sweep, thirty hours means the
+-- review request lands the morning after that departure email, and three weeks
+-- is the point past which the question stops being useful. Unpaid, cancelled and
+-- already-answered stays are never queued.
 create or replace function public.booking_review_requests_due(p_now timestamptz default now())
 returns table (
   booking_id uuid,
@@ -48,7 +51,7 @@ language sql stable security definer set search_path = '' as $$
      and b.guest_email is not null
      and b.ends_at is not null
      and b.reminder_review_sent_at is null
-     and b.ends_at <= p_now - interval '6 hours'
+     and b.ends_at <= p_now - interval '30 hours'
      and b.ends_at > p_now - interval '21 days'
      and not exists (
        select 1 from public.reviews r where r.booking_id = b.id
@@ -60,6 +63,6 @@ revoke all on function public.booking_review_requests_due(timestamptz) from publ
 grant execute on function public.booking_review_requests_due(timestamptz) to service_role;
 
 comment on function public.booking_review_requests_due(timestamptz) is
-  'Paid stays that ended between 6 hours and 21 days ago and have not been asked for a review yet.';
+  'Paid stays that ended between 30 hours and 21 days ago and have not been asked for a review yet.';
 
 commit;

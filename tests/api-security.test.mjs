@@ -1235,9 +1235,9 @@ test('the review queue is staff-only and can be dry-run before anything is sent'
   const finished = {
     id: crypto.randomUUID(), booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
     guest_email: 'dryrun@example.com', guest_name: 'Dry Run', guest_phone: '08000000000',
-    start_date: daysFromToday(-3), end_date: daysFromToday(-1), nights_or_days: 2,
+    start_date: daysFromToday(-4), end_date: daysFromToday(-2), nights_or_days: 2,
     payment_status: 'paid', booking_status: 'completed', booking_reference: 'FL-REV00003',
-    ends_at: new Date(Date.now() - 1 * 86400_000).toISOString(),
+    ends_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
     total_amount: 500000,
   };
   store.bookings.push(finished);

@@ -141,7 +141,7 @@ export function createFakeClient(store) {
         return { data: items, error: null };
       }
       // Mirrors public.booking_review_requests_due: a paid stay that ended
-      // between 6 hours and 21 days ago, never asked, never answered.
+      // between 30 hours and 21 days ago, never asked, never answered.
       if (name === 'booking_review_requests_due') {
         const at = args?.p_now ? Date.parse(args.p_now) : Date.now();
         const rows = (store.bookings || []).filter(booking => booking.payment_status === 'paid'
@@ -149,7 +149,7 @@ export function createFakeClient(store) {
           && booking.guest_email
           && booking.ends_at
           && !booking.reminder_review_sent_at
-          && Date.parse(booking.ends_at) <= at - 6 * 3600_000
+          && Date.parse(booking.ends_at) <= at - 30 * 3600_000
           && Date.parse(booking.ends_at) > at - 21 * 86400_000
           && !(store.reviews || []).some(review => review.booking_id === booking.id));
         return {
