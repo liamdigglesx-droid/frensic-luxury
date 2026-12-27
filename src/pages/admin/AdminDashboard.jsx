@@ -11,6 +11,7 @@ import {
   Car, Building2, ChevronRight, Eye, ScrollText, ArrowUpRight, ShieldCheck,
 } from 'lucide-react';
 import { adminAnalytics } from '@/lib/adminInsights';
+import ReminderPanel from '@/components/admin/ReminderPanel';
 
 const GOLD = '#C9A84C';
 const CARD_BG = { backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' };
@@ -110,6 +111,8 @@ export default function AdminDashboard() {
         <StatCard icon={Building2} label="Apartment Stays" value={stats.stayCount} sub="confirmed stays" />
         <StatCard icon={Car} label="Car Rentals" value={stats.driveCount} sub="confirmed rentals" />
       </div>
+
+      <ReminderPanel />
 
       {/* The last seven days, and what staff have been doing, at a glance. */}
       {insightsError ? (

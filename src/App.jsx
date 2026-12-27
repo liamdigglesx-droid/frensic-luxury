@@ -26,6 +26,8 @@ const AdminLayout = lazy(() => import('./components/AdminLayout'));
 const AdminAccessRoute = lazy(() => import('./components/AdminAccessRoute'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminBookings = lazy(() => import('./pages/admin/AdminBookings'));
+const AdminApartments = lazy(() => import('./pages/admin/AdminApartments'));
+const AdminCars = lazy(() => import('./pages/admin/AdminCars'));
 const AdminMessages = lazy(() => import('./pages/admin/AdminMessages'));
 const AdminNotifications = lazy(() => import('./pages/admin/AdminNotifications'));
 const AdminStaff = lazy(() => import('./pages/admin/AdminStaff'));
@@ -86,6 +88,8 @@ const AuthenticatedApp = () => {
       <Route element={<AdminAccessRoute />}>
         <Route element={<AdminLayout />}>
           <Route path="/dashboard/admin" element={<AdminDashboard />} />
+          <Route path="/dashboard/admin/apartments" element={<AdminApartments />} />
+          <Route path="/dashboard/admin/cars" element={<AdminCars />} />
           <Route path="/dashboard/admin/bookings" element={<AdminBookings />} />
           <Route path="/dashboard/admin/messages" element={<AdminMessages />} />
           <Route path="/dashboard/admin/notifications" element={<AdminNotifications />} />

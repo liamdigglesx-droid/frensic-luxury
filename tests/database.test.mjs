@@ -12,6 +12,8 @@ const migrations = [
   'supabase/migrations/20261108154336_car_rental_call_to_book.sql',
   'supabase/migrations/20261207141657_guest_booking_reference_lookup.sql',
   'supabase/migrations/20261207150000_visitor_analytics_and_audit_log.sql',
+  'supabase/migrations/20261208120000_city_location_on_catalog.sql',
+  'supabase/migrations/20261227120000_inventory_management_and_reminders.sql',
 ];
 
 async function database({ beforeSecurity } = {}) {
@@ -217,5 +219,178 @@ test('analytics and audit records are private, summarised, and append-only', asy
   await assert.rejects(db.exec(`delete from public.audit_logs;`), /cannot be changed or deleted/i);
   const rows = await db.query(`select count(*)::int as count from public.audit_logs`);
   assert.equal(rows.rows[0].count, 1);
+  await db.close();
+});
+
+// ---------------------------------------------------------------------------
+// Inventory management: booking windows, live availability, blackouts and the
+// reminder queue.
+// ---------------------------------------------------------------------------
+
+const landed = (iso) => `'${iso}'::timestamptz`;
+
+test('a booking is stamped with the apartment’s real check-in and check-out times', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,total_amount,payment_status,booking_status,nights_or_days)
+    values ('stay','royal-haven','Royal Haven','2030-01-10','2030-01-12','guest@example.com',500000,'paid','confirmed',2);`);
+  const row = (await db.query(`select starts_at, ends_at from public.bookings limit 1`)).rows[0];
+  // 14:00 check-in and 11:00 check-out in Lagos (UTC+1), stored as instants.
+  assert.equal(new Date(row.starts_at).toISOString(), '2030-01-10T13:00:00.000Z');
+  assert.equal(new Date(row.ends_at).toISOString(), '2030-01-12T10:00:00.000Z');
+
+  // A vehicle uses its own pickup and return times, not the apartment's.
+  await db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,total_amount,payment_status,nights_or_days)
+    values ('drive','luxurious-style','Luxurious Style','2030-01-10','2030-01-12','guest@example.com',160000,'paid',2);`);
+  const car = (await db.query(`select starts_at, ends_at from public.bookings where booking_type='drive'`)).rows[0];
+  assert.equal(new Date(car.starts_at).toISOString(), '2030-01-10T08:00:00.000Z');
+  assert.equal(new Date(car.ends_at).toISOString(), '2030-01-12T08:00:00.000Z');
+  await db.close();
+});
+
+test('the live board walks an apartment from available to booked to occupied and back', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+
+  const statusAt = async iso => (await db.query(
+    `select live_status, available_at, current_guest, current_starts_at, next_starts_at
+       from public.catalogue_live_status('abuja', ${landed(iso)}) where slug='royal-haven'`
+  )).rows[0];
+
+  const empty = await statusAt('2030-01-05T00:00:00Z');
+  assert.equal(empty.live_status, 'available', 'nothing on the calendar at all');
+
+  await db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,guest_name,total_amount,payment_status,booking_status,nights_or_days,booking_reference)
+    values ('stay','royal-haven','Royal Haven','2030-01-10','2030-01-12','guest@example.com','Ada Obi',500000,'paid','confirmed',2,'FL-1234ABCD');`);
+
+  const reserved = await statusAt('2030-01-05T00:00:00Z');
+  assert.equal(reserved.live_status, 'booked', 'a future reservation still reads as booked, with its date');
+
+  const booked = await statusAt('2030-01-10T12:00:00Z');
+  assert.equal(booked.live_status, 'booked', 'reserved but the guest has not arrived');
+  assert.equal(new Date(booked.next_starts_at).toISOString(), '2030-01-10T13:00:00.000Z');
+
+  const occupied = await statusAt('2030-01-11T00:00:00Z');
+  assert.equal(occupied.live_status, 'occupied', 'the guest is in residence');
+  assert.equal(occupied.current_guest, 'Ada Obi');
+  assert.equal(new Date(occupied.available_at).toISOString(), '2030-01-12T10:00:00.000Z', 'the timer targets check-out');
+
+  const after = await statusAt('2030-01-12T11:00:00Z');
+  assert.equal(after.live_status, 'available', 'the room is free again');
+  await db.close();
+});
+
+test('a cancelled booking or an expired hold never makes an apartment unavailable', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`
+    insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,total_amount,payment_status,booking_status,nights_or_days)
+    values ('stay','royal-haven','Royal Haven','2030-01-10','2030-01-12','guest@example.com',500000,'paid','cancelled',2);
+    insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,total_amount,payment_status,booking_status,nights_or_days,hold_expires_at)
+    values ('stay','royal-haven','Royal Haven','2030-01-10','2030-01-12','other@example.com',500000,'pending','pending',2, now() - interval '5 minutes');
+  `);
+  const row = (await db.query(`select live_status from public.catalogue_live_status('abuja', ${landed('2030-01-11T00:00:00Z')}) where slug='royal-haven'`)).rows[0];
+  assert.equal(row.live_status, 'available');
+  await db.close();
+});
+
+test('blackout dates block the apartment and say when it comes back', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`insert into public.catalogue_blocks (item_type,item_id,starts_on,ends_on,reason)
+    values ('stay','royal-haven','2030-02-01','2030-02-03','Deep cleaning');`);
+  const row = (await db.query(
+    `select live_status, available_at, block_reason from public.catalogue_live_status('abuja', ${landed('2030-02-02T12:00:00Z')}) where slug='royal-haven'`
+  )).rows[0];
+  assert.equal(row.live_status, 'blocked');
+  assert.equal(row.block_reason, 'Deep cleaning');
+  // Available again the day after the block ends, at check-in time.
+  assert.equal(new Date(row.available_at).toISOString(), '2030-02-04T13:00:00.000Z');
+  await db.close();
+});
+
+test('a stay shorter than one night cannot be recorded', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await assert.rejects(
+    db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,total_amount,payment_status,nights_or_days)
+      values ('stay','royal-haven','Royal Haven','2030-01-10','2030-01-11','guest@example.com',500000,'paid',0);`),
+    /minimum_one_night/,
+  );
+  // One night — the 24-hour minimum — is still fine.
+  await db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,total_amount,payment_status,nights_or_days)
+    values ('stay','royal-haven','Royal Haven','2030-03-10','2030-03-11','guest@example.com',250000,'paid',1);`);
+  assert.equal((await db.query(`select count(*)::int as count from public.bookings`)).rows[0].count, 1);
+  await db.close();
+});
+
+test('draft and archived apartments are invisible to the public, visible to staff', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`update public.rooms set status='draft' where slug='royal-haven'; update public.rooms set status='archived' where slug='luxe-manor';`);
+
+  await db.exec(claims(null, 'anon', null));
+  const publicRows = await db.query(`select slug from public.rooms order by slug`);
+  assert.deepEqual(publicRows.rows.map(row => row.slug), ['majestic-deluxe'], 'only the published apartment is public');
+
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'authenticated', 'admin@example.com'));
+  const staffRows = await db.query(`select slug from public.rooms order by slug`);
+  assert.equal(staffRows.rows.length, 3, 'staff still see the whole catalogue');
+  await db.close();
+});
+
+test('the legacy booking RPC refuses a draft apartment and a sub-minimum stay', async () => {
+  const db = await database();
+  const roomId = (await db.query(`select id from public.rooms where slug='royal-haven'`)).rows[0].id;
+  await db.exec(claims('00000000-0000-0000-0000-000000000003', 'authenticated', 'guest@example.com'));
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`update public.rooms set min_nights = 3 where id='${roomId}'`);
+  await db.exec(claims('00000000-0000-0000-0000-000000000003', 'authenticated', 'guest@example.com'));
+  await assert.rejects(
+    db.query(`select public.frensic_request_booking('${roomId}'::uuid, date '2031-01-10', date '2031-01-12', 2, '')`),
+    /minimum stay of 3 nights/i,
+  );
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`update public.rooms set min_nights = 1, status='draft' where id='${roomId}'`);
+  await db.exec(claims('00000000-0000-0000-0000-000000000003', 'authenticated', 'guest@example.com'));
+  await assert.rejects(
+    db.query(`select public.frensic_request_booking('${roomId}'::uuid, date '2031-02-10', date '2031-02-12', 2, '')`),
+    /unavailable/i,
+  );
+  await db.close();
+});
+
+test('reminders become due inside their windows and are never queued twice', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  await db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,guest_name,total_amount,payment_status,booking_status,nights_or_days,booking_reference)
+    values ('stay','royal-haven','Royal Haven','2030-05-10','2030-05-12','guest@example.com','Ada',500000,'paid','confirmed',2,'FL-AAAA1111');`);
+
+  const due = async iso => (await db.query(`select reminder_kind from public.booking_reminders_due(${landed(iso)}) order by reminder_kind`)).rows.map(row => row.reminder_kind);
+
+  assert.deepEqual(await due('2030-05-05T00:00:00Z'), [], 'too early for any reminder');
+  assert.deepEqual(await due('2030-05-09T20:00:00Z'), ['checkin_24h'], 'arrival is inside 24 hours');
+  assert.deepEqual(await due('2030-05-10T12:00:00Z'), ['checkin_24h', 'checkin_2h'], 'arrival is inside two hours');
+
+  await db.exec(`update public.bookings set reminder_checkin_24h_sent_at = now()`);
+  assert.deepEqual(await due('2030-05-10T12:00:00Z'), ['checkin_2h'], 'a sent reminder is not queued again');
+  // Check-in has passed by now, so a missed arrival nudge is dropped rather
+  // than sent late; only the departure matters.
+  assert.deepEqual(await due('2030-05-12T10:30:00Z'), ['checkout'], 'departure is due once the window closes');
+  await db.close();
+});
+
+test('the reminder sweep is not executable by anonymous or signed-in guests', async () => {
+  const db = await database();
+  const result = await db.query(`
+    select has_function_privilege('anon', 'public.booking_reminders_due(timestamptz)', 'EXECUTE') as anon_due,
+           has_function_privilege('authenticated', 'public.booking_reminders_due(timestamptz)', 'EXECUTE') as auth_due,
+           has_function_privilege('service_role', 'public.booking_reminders_due(timestamptz)', 'EXECUTE') as service_due,
+           has_function_privilege('anon', 'public.catalogue_live_status(text,timestamptz)', 'EXECUTE') as anon_status,
+           has_function_privilege('authenticated', 'public.catalogue_live_status(text,timestamptz)', 'EXECUTE') as auth_status;
+  `);
+  assert.deepEqual(result.rows[0], {
+    anon_due: false, auth_due: false, service_due: true, anon_status: false, auth_status: true,
+  });
   await db.close();
 });

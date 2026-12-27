@@ -2,6 +2,7 @@ import { ApiError, readRawBody, requireMethod, sendError } from './_lib/http.js'
 import addBookingToCalendar from './_lib/routes/addBookingToCalendar.js';
 import analytics from './_lib/routes/analytics.js';
 import bookingStats from './_lib/routes/bookingStats.js';
+import catalogueStatus from './_lib/routes/catalogueStatus.js';
 import checkAvailability from './_lib/routes/checkAvailability.js';
 import createBooking from './_lib/routes/createBooking.js';
 import data from './_lib/routes/data.js';
@@ -9,7 +10,9 @@ import lookupBooking from './_lib/routes/lookupBooking.js';
 import manageStaff from './_lib/routes/manageStaff.js';
 import paystackWebhook from './_lib/routes/paystackWebhook.js';
 import prepareReceiptUpload from './_lib/routes/prepareReceiptUpload.js';
+import saveCatalogue from './_lib/routes/saveCatalogue.js';
 import sendBookingConfirmation from './_lib/routes/sendBookingConfirmation.js';
+import sendBookingReminders from './_lib/routes/sendBookingReminders.js';
 import sendPaidBookingSlack from './_lib/routes/sendPaidBookingSlack.js';
 import submitReceipt from './_lib/routes/submitReceipt.js';
 import verifyAdminCredentials from './_lib/routes/verifyAdminCredentials.js';
@@ -21,6 +24,7 @@ const routes = Object.freeze({
   addBookingToCalendar,
   analytics,
   bookingStats,
+  catalogueStatus,
   checkAvailability,
   createBooking,
   data,
@@ -28,7 +32,9 @@ const routes = Object.freeze({
   manageStaff,
   paystackWebhook,
   prepareReceiptUpload,
+  saveCatalogue,
   sendBookingConfirmation,
+  sendBookingReminders,
   sendPaidBookingSlack,
   submitReceipt,
   verifyAdminCredentials,

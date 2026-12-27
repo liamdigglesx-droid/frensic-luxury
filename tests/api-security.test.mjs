@@ -20,8 +20,18 @@ process.env.SLACK_BOT_TOKEN = 'fake-slack';
 process.env.SLACK_CHANNEL_ID = 'fake-channel';
 
 const store = {
-  rooms: [{ id: crypto.randomUUID(), slug: 'royal-haven', name: 'Royal Haven', price_per_night: 250000, max_guests: 6, active: true }],
-  cars: [{ id: crypto.randomUUID(), slug: 'luxurious-style', name: 'Luxurious Style', price_per_day: 80000, seats: 4, chauffeur_available: true, active: true }],
+  // Mirrors the columns the inventory migration adds: an item is sellable only
+  // when it is both active and published, and every booking has a minimum.
+  rooms: [{
+    id: crypto.randomUUID(), slug: 'royal-haven', name: 'Royal Haven', price_per_night: 250000,
+    max_guests: 6, active: true, status: 'published', location: 'abuja',
+    min_nights: 1, booking_horizon_days: 365, check_in_time: '14:00', check_out_time: '11:00',
+  }],
+  cars: [{
+    id: crypto.randomUUID(), slug: 'luxurious-style', name: 'Luxurious Style', price_per_day: 80000,
+    seats: 4, chauffeur_available: true, active: true, status: 'published', location: 'abuja',
+    min_days: 1, booking_horizon_days: 365, chauffeur_fee: 30000, pickup_time: '09:00', return_time: '09:00',
+  }],
   bookings: [], reviews: [], profiles: [
     { id: 'staff-user', role: 'staff', full_name: 'Staff' },
     { id: 'guest-user', role: 'user', full_name: 'Guest' },
@@ -553,5 +563,235 @@ test('unconfigured integrations fail explicitly without requests and optional Sl
       if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name];
     }
     for (const [name, value] of Object.entries(smtp)) process.env[name] = value;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Inventory management: the live board, allowlisted writes and the reminder
+// sweep.
+// ---------------------------------------------------------------------------
+
+// A token for the single bootstrap administrator. The credential row is cleared
+// first because an earlier test changes the stored password; these tests only
+// need to prove that "administrator" and "staff" are different privileges.
+async function withAdmin(run) {
+  const { createAdminToken } = await import('../api/_lib/admin.js');
+  const previous = process.env.ADMIN_PASSWORD;
+  store.admin_credentials = [];
+  process.env.ADMIN_PASSWORD = 'fake-bootstrap-password';
+  try {
+    return await run({ 'x-admin-token': createAdminToken('fake-bootstrap-password') });
+  } finally {
+    if (previous === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = previous;
+  }
+}
+
+test('the live board is staff-only and reports a state for every item', async () => {
+  const { default: catalogueStatus } = await import('../api/_lib/routes/catalogueStatus.js');
+
+  const anonymous = mockResponse();
+  await catalogueStatus(req({}), anonymous);
+  assert.equal(anonymous.statusCode, 403, 'guests never see the estate board');
+
+  const listed = mockResponse();
+  await catalogueStatus(req({ location: 'abuja' }, { authorization: 'Bearer staff-token' }), listed);
+  assert.equal(listed.statusCode, 200);
+  assert.ok(Array.isArray(listed.body.items));
+  assert.ok(listed.body.items.length >= 2, 'rooms and cars are both reported');
+  for (const item of listed.body.items) {
+    assert.ok(['available', 'booked', 'occupied', 'blocked', 'inactive'].includes(item.live_status), item.live_status);
+    assert.ok(item.item_type === 'stay' || item.item_type === 'drive');
+  }
+  assert.ok(listed.body.generatedAt, 'the client needs a server timestamp to anchor its countdown');
+
+  const unknown = mockResponse();
+  await catalogueStatus(req({ location: 'lagos' }, { authorization: 'Bearer staff-token' }), unknown);
+  assert.equal(unknown.statusCode, 400);
+});
+
+test('staff may block dates but only administrators may change the commercial offer', async () => {
+  const { default: saveCatalogue } = await import('../api/_lib/routes/saveCatalogue.js');
+  const room = store.rooms[0];
+
+  const pricing = mockResponse();
+  await saveCatalogue(req({ action: 'save', item_type: 'stay', id: room.id, data: { price_per_night: 1 } }, { authorization: 'Bearer staff-token' }), pricing);
+  assert.equal(pricing.statusCode, 403, 'staff cannot reprice the catalogue');
+
+  const creating = mockResponse();
+  await saveCatalogue(req({ action: 'save', item_type: 'stay', data: { name: 'Staff Suite', price_per_night: 100000 } }, { authorization: 'Bearer staff-token' }), creating);
+  assert.equal(creating.statusCode, 403, 'staff cannot add inventory');
+
+  // Operational work, on the other hand, belongs to whoever is on shift.
+  const blocked = mockResponse();
+  await saveCatalogue(req({ action: 'block', item_type: 'stay', item_id: 'royal-haven', starts_on: '2032-01-01', ends_on: '2032-01-02', reason: 'Servicing' }, { authorization: 'Bearer staff-token' }), blocked);
+  assert.equal(blocked.statusCode, 200, JSON.stringify(blocked.body));
+  assert.equal(blocked.body.block.reason, 'Servicing');
+  assert.equal(store.catalogue_blocks.at(-1).item_id, 'royal-haven');
+
+  const removed = mockResponse();
+  await saveCatalogue(req({ action: 'unblock', id: blocked.body.block.id }, { authorization: 'Bearer staff-token' }), removed);
+  assert.equal(removed.statusCode, 200);
+});
+
+test('administrators write inventory through an allowlist that drops unknown columns', async () => {
+  const { default: saveCatalogue } = await import('../api/_lib/routes/saveCatalogue.js');
+  const room = store.rooms[0];
+
+  await withAdmin(async headers => {
+    const saved = mockResponse();
+    await saveCatalogue(req({
+      action: 'save',
+      item_type: 'stay',
+      id: room.id,
+      data: {
+        name: 'Royal Haven',
+        price_per_night: 300000,
+        // None of these belong to the inventory form. They must not be written.
+        guest_access_hash: 'attacker-controlled',
+        total_amount: 1,
+        payment_status: 'paid',
+        booking_status: 'confirmed',
+      },
+    }, headers), saved);
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    assert.equal(Number(store.rooms[0].price_per_night), 300000);
+    assert.equal(store.rooms[0].guest_access_hash, undefined);
+    assert.equal(store.rooms[0].total_amount, undefined);
+    assert.equal(store.rooms[0].payment_status, undefined);
+
+    // A new listing starts as a draft and is therefore invisible on the site.
+    const created = mockResponse();
+    await saveCatalogue(req({ action: 'save', item_type: 'stay', data: { name: 'Test Suite', price_per_night: 100000, location: 'uyo' } }, headers), created);
+    assert.equal(created.statusCode, 200, JSON.stringify(created.body));
+    assert.equal(created.body.item.status, 'draft');
+    assert.equal(created.body.item.active, false);
+    assert.equal(created.body.item.slug, 'test-suite');
+
+    // Publishing flips both the lifecycle and the public read switch.
+    const published = mockResponse();
+    await saveCatalogue(req({ action: 'status', item_type: 'stay', id: created.body.item.id, status: 'published' }, headers), published);
+    assert.equal(published.statusCode, 200);
+    assert.equal(published.body.item.status, 'published');
+    assert.equal(published.body.item.active, true);
+
+    // An item with reservations is archived, never deleted.
+    const refused = mockResponse();
+    await saveCatalogue(req({ action: 'delete', item_type: 'stay', id: room.id }, headers), refused);
+    assert.equal(refused.statusCode, 409);
+    assert.match(refused.body.error, /archive/i);
+    assert.ok(store.rooms.some(row => row.id === room.id), 'the apartment survives');
+
+    // A draft with no history can be removed outright.
+    const deleted = mockResponse();
+    await saveCatalogue(req({ action: 'delete', item_type: 'stay', id: created.body.item.id }, headers), deleted);
+    assert.equal(deleted.statusCode, 200);
+    assert.ok(!store.rooms.some(row => row.id === created.body.item.id));
+  });
+});
+
+test('the generic data route can no longer write inventory around the allowlist', async () => {
+  await withAdmin(async headers => {
+    const res = mockResponse();
+    await dataHandler(req({ entity: 'Room', action: 'update', id: store.rooms[0].id, data: { price_per_night: 1 } }, headers), res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error, /inventory/i);
+
+    const created = mockResponse();
+    await dataHandler(req({ entity: 'Car', action: 'create', data: { name: 'Smuggled', price_per_day: 1 } }, headers), created);
+    assert.equal(created.statusCode, 400);
+  });
+});
+
+test('reminders need a secret or an administrator, and each one is sent exactly once', async () => {
+  const { default: sendBookingReminders } = await import('../api/_lib/routes/sendBookingReminders.js');
+  const previous = {
+    secret: process.env.CRON_SECRET,
+    superAdmin: process.env.SUPER_ADMIN_EMAIL,
+  };
+  process.env.CRON_SECRET = 'top-secret-value';
+  process.env.SUPER_ADMIN_EMAIL = 'owner@example.com';
+  store.admin_credentials = [];
+  store.profiles.push({ id: 'admin-user', role: 'admin', full_name: 'Admin' });
+  store.authUsers = [{ id: 'admin-user', email: 'admin@example.com' }];
+
+  const soon = new Date(Date.now() + 3 * 3600_000).toISOString();
+  const later = new Date(Date.now() + 2 * 86400_000).toISOString();
+  const arrival = {
+    id: crypto.randomUUID(), booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
+    guest_email: 'reminder@example.com', guest_name: 'Reminder Guest', guest_phone: '08000000000',
+    payment_status: 'paid', booking_status: 'confirmed', nights_or_days: 2,
+    starts_at: soon, ends_at: later, booking_reference: 'FL-REM00001',
+  };
+  store.bookings.push(arrival);
+
+  try {
+    const anonymous = mockResponse();
+    await sendBookingReminders(req({}), anonymous);
+    assert.equal(anonymous.statusCode, 403, 'guests cannot trigger the sweep');
+
+    const wrongSecret = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'guess' }, query: {} }, wrongSecret);
+    assert.equal(wrongSecret.statusCode, 403);
+
+    // The Vercel cron header alone is not proof once a secret exists.
+    const spoofed = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-vercel-cron': '1' }, query: {} }, spoofed);
+    assert.equal(spoofed.statusCode, 403, 'the cron header is not an authorization bypass');
+
+    external.gmail.length = 0;
+    const first = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, first);
+    assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+    assert.equal(first.body.sent, 1);
+
+    const recipients = external.gmail.map(message => message.to);
+    assert.ok(recipients.includes('reminder@example.com'), 'the guest is told');
+    assert.ok(recipients.includes('owner@example.com'), 'the super admin is told');
+    assert.ok(recipients.includes('admin@example.com'), 'administrators on the roster are told');
+    const guestMail = external.gmail.find(message => message.to === 'reminder@example.com');
+    assert.match(guestMail.subject, /starts tomorrow|check-in/i);
+    assert.match(guestMail.html, /FL-REM00001/, 'the guest can look the booking up');
+
+    // Running again must not repeat the same email.
+    external.gmail.length = 0;
+    const second = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, second);
+    assert.equal(second.body.sent, 0);
+    assert.equal(external.gmail.length, 0);
+    assert.ok(store.bookings.find(row => row.id === arrival.id).reminder_checkin_24h_sent_at);
+
+    // A stay whose checkout has passed is finished by the same sweep, so the
+    // apartment's countdown cannot run past its own end.
+    const finished = {
+      id: crypto.randomUUID(), booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
+      guest_email: 'departed@example.com', guest_name: 'Departed Guest', payment_status: 'paid',
+      booking_status: 'confirmed', nights_or_days: 2, booking_reference: 'FL-REM00002',
+      starts_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
+      ends_at: new Date(Date.now() - 3600_000).toISOString(),
+      reminder_checkin_24h_sent_at: new Date().toISOString(),
+      reminder_checkin_2h_sent_at: new Date().toISOString(),
+    };
+    store.bookings.push(finished);
+    external.gmail.length = 0;
+    const checkout = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, checkout);
+    assert.equal(checkout.body.completed, 1);
+    assert.equal(store.bookings.find(row => row.id === finished.id).booking_status, 'completed');
+    assert.ok(external.gmail.some(message => /check-out/i.test(message.subject)));
+
+    // Settings without SMTP must fail loudly rather than silently do nothing.
+    const hidPassword = process.env.SMTP_PASS;
+    delete process.env.SMTP_PASS;
+    const unconfigured = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, unconfigured);
+    process.env.SMTP_PASS = hidPassword;
+    assert.equal(unconfigured.statusCode, 503);
+    assert.equal(unconfigured.body.code, 'email_unconfigured');
+  } finally {
+    for (const [key, value] of Object.entries({ CRON_SECRET: previous.secret, SUPER_ADMIN_EMAIL: previous.superAdmin })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
