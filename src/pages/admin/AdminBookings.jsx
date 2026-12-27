@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Building2, Car, Search, Download, CheckCircle2, Loader2 } from 'lucide-react';
+import { Building2, Car, Search, Download, CheckCircle2, Loader2, LogIn, LogOut } from 'lucide-react';
 import BookingsExcelExport from '@/components/admin/BookingsExcelExport';
 
 const GOLD = '#C9A84C';
@@ -78,6 +78,30 @@ export default function AdminBookings() {
     } catch (err) {
       console.error('Failed to confirm booking:', err);
       alert('Could not confirm the booking. Please try again.');
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
+  const handleHandover = async (booking, status) => {
+    const label = status === 'checked_in' ? 'check this guest in' : 'check this guest out';
+    if (!window.confirm(`Are you sure you want to ${label}?`)) return;
+    setConfirmingId(booking.id);
+    try {
+      await base44.entities.Booking.update(booking.id, { booking_status: status });
+      // The server stamps the real time; mirror it locally so the row updates
+      // without waiting for a refresh.
+      const stamp = new Date().toISOString();
+      setBookings(prev => prev.map(b => b.id === booking.id
+        ? {
+            ...b,
+            booking_status: status,
+            ...(status === 'checked_in' ? { checked_in_at: stamp } : {}),
+            ...(status === 'completed' ? { checked_out_at: stamp } : {}),
+          }
+        : b));
+    } catch (err) {
+      alert(err?.message || 'That booking could not be updated.');
     } finally {
       setConfirmingId(null);
     }
@@ -165,6 +189,8 @@ export default function AdminBookings() {
                 {filtered.map(b => {
                   const isConfirmed = b.payment_status === 'paid' && b.booking_status === 'confirmed';
                   const isCancelled = b.booking_status === 'cancelled';
+                  const isCheckedIn = b.booking_status === 'checked_in';
+                  const isCompleted = b.booking_status === 'completed';
                   const isConfirming = confirmingId === b.id;
 
                   return (
@@ -197,10 +223,28 @@ export default function AdminBookings() {
                         <td className="px-5 py-3"><BookingStatusBadge status={b.booking_status} /></td>
                         <td className="px-5 py-3 text-xs font-mono" style={{ color: '#555' }} title={b.payment_reference || ''}>{b.booking_reference || b.payment_reference || '—'}</td>
                         <td className="px-5 py-3" onClick={e => e.stopPropagation()}>
-                          {isConfirmed ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] tracking-widest uppercase" style={{ color: '#4ade80' }}>
-                              <CheckCircle2 size={13} /> Confirmed
+                          {isCheckedIn ? (
+                            <button
+                              onClick={() => handleHandover(b, 'completed')}
+                              disabled={isConfirming}
+                              className="inline-flex items-center gap-1.5 text-[10px] tracking-widest uppercase px-3 py-1.5 font-semibold transition-all disabled:opacity-60"
+                              style={{ backgroundColor: GOLD, color: '#050505' }}
+                            >
+                              {isConfirming ? <Loader2 size={12} className="animate-spin" /> : <LogOut size={12} />} Check out
+                            </button>
+                          ) : isCompleted ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] tracking-widest uppercase" style={{ color: '#94a3b8' }}>
+                              <CheckCircle2 size={13} /> Checked out
                             </span>
+                          ) : isConfirmed ? (
+                            <button
+                              onClick={() => handleHandover(b, 'checked_in')}
+                              disabled={isConfirming}
+                              className="inline-flex items-center gap-1.5 text-[10px] tracking-widest uppercase px-3 py-1.5 font-semibold transition-all disabled:opacity-60"
+                              style={{ border: `1px solid ${GOLD}`, color: GOLD }}
+                            >
+                              {isConfirming ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />} Check in
+                            </button>
                           ) : isCancelled ? (
                             <span className="text-[10px] tracking-widest uppercase" style={{ color: '#666' }}>—</span>
                           ) : (
@@ -239,6 +283,9 @@ export default function AdminBookings() {
                                 ['Transfer Status', b.transfer_status ? b.transfer_status.replaceAll('_', ' ') : '—'],
                                 ['Special Requests', b.special_requests || 'None'],
                                 ['Booked On', b.created_date ? new Date(b.created_date).toLocaleDateString() : '—'],
+                                ['Checked In', b.checked_in_at ? new Date(b.checked_in_at).toLocaleString('en-NG') : '—'],
+                                ['Checked Out', b.checked_out_at ? new Date(b.checked_out_at).toLocaleString('en-NG') : '—'],
+                                ['Extras', (b.price_breakdown?.extras || []).length ? b.price_breakdown.extras.map(extra => `${extra.name}${extra.qty > 1 ? ` × ${extra.qty}` : ''}`).join(', ') : 'None'],
                               ].map(([label, val]) => (
                                 <div key={label}>
                                   <div className="tracking-widest uppercase mb-1" style={{ color: '#555' }}>{label}</div>

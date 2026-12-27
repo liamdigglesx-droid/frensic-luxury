@@ -1,8 +1,9 @@
 # Inventory, live availability and reminders
 
-This is the operator's guide to the apartments/cars management system and the
-booking reminder engine. It documents what ships, how to turn it on, and how the
-timer is derived.
+This is the operator's guide to the apartments/cars management system: the live
+board, the photographs, the month calendar, seasonal pricing, extras, the
+counter handover and the booking reminder engine. It documents what ships, how to
+turn it on, and how the timer and the price are derived.
 
 ---
 
@@ -12,7 +13,12 @@ timer is derived.
 |---|---|---|
 | Apartments | `/dashboard/admin/apartments` | Live board: available / booked / unavailable / blocked, with a ticking countdown, the guest, the reference and the booking window. Create, edit, block dates, publish, archive. |
 | Cars | `/dashboard/admin/cars` | The same board for the fleet, plus plate, make/model, odometer, insurance and service dates. |
+| Extras | `/dashboard/admin/extras` | Add-ons sold with a booking (airport pickup, late checkout, child seat): price, whether it is charged per booking / per night / per day, who it applies to, how many, and whether it is on offer. |
+| Bookings | `/dashboard/admin/bookings` | Search and filter, confirm, **check in**, **check out**. The handover times are stamped by the server. |
 | Dashboard | `/dashboard/admin` | New **Reminders** panel: how many messages are due, what they are, and a "Send now" button. |
+
+Every card on the apartments and cars boards carries four actions: **Edit**,
+**calendar** (month view), **rates** (seasonal pricing) and **block dates**.
 
 Both boards share one component, one status engine and one form. Royal Haven is
 one apartment: one row in `rooms` is one bookable unit. A second identical unit
@@ -24,6 +30,65 @@ is a second row.
 when `active = true AND status = 'published'`, so archiving removes a listing
 immediately without deleting its history. An item with any reservation can be
 archived but never deleted.
+
+### Photographs
+
+A listing takes real photographs, not URLs. In the edit form, drag images onto
+the uploader or click to choose — JPEG, PNG, WebP or AVIF, up to 10MB each.
+
+- The browser asks the API for a one-use signed upload URL, PUTs the file
+  straight to the `catalogue-media` bucket and puts the resulting public URL on
+  the listing. The browser never holds a service key.
+- The first photograph becomes the cover; each image can be made the cover,
+  reordered or removed. Nothing is written to the listing until you press save.
+- Save the listing before uploading: a new listing has no id yet, so the
+  uploader tells you to save first. The URL fields stay underneath as a fallback
+  for pasting an existing image.
+
+### The month calendar
+
+The calendar icon on any card opens one month for that item.
+
+- Gold = a confirmed reservation, outlined gold = a pending hold, slate =
+  a blackout. Today is marked with a dot.
+- Hover a reservation to see the guest, the dates, the amount and the reference,
+  and jump to the booking.
+- **Drag across free days** to block them: the block dialog opens with both
+  dates filled in, so you still record a reason. Days that are already booked are
+  counted in the bar above and never blocked silently.
+- The calendar reads one or two months at a time, straight from the bookings
+  table, so it cannot drift from the board.
+
+### Seasonal rates, fees and extras
+
+The rates icon opens the rate card for one item.
+
+- A rate row is a date range plus a nightly rate and a reason ("Christmas week").
+  A seasonal row always wins over the base rate; when two overlap, **the later
+  start wins**, so a narrow holiday week beats a broad month without any ordering
+  rules to remember.
+- Service fee % and VAT % live on the item, in the pricing section of the edit
+  form. The order is fixed: nightly + cleaning/delivery + chauffeur + extras =
+  subtotal; service fee on the subtotal; VAT on the subtotal *and* the service
+  fee.
+- Extras are managed once, on `/dashboard/admin/extras`, and offered to guests on
+  the booking page. Prices always come from the catalogue, never from the
+  request, and the quantity is capped at the extra's own maximum. Retiring an
+  extra hides it from the site without touching bookings that already include it.
+- Every amount is computed in kobo and rounded once, so the figure a guest sees,
+  the figure Paystack is asked for, and the figure recorded on the booking are
+  the same number. The booking keeps its own copy of the breakdown
+  (`bookings.price_breakdown`) and of each extra sold (`booking_extras`).
+
+### Check-in and check-out
+
+On the bookings screen, a confirmed booking shows **Check in**; once checked in
+it shows **Check out**. Both ask before acting.
+
+- The server stamps `checked_in_at` / `checked_out_at`; the browser cannot send
+  them, and the first stamp is never overwritten.
+- Checking out completes the booking, which releases the apartment on the board.
+- Cancelling a booking releases any payment hold at the same time.
 
 ---
 
@@ -121,9 +186,17 @@ hand, from the dashboard.
    npm run supabase:migrate
    ```
 
-   `20261227120000_inventory_management_and_reminders.sql` adds the columns,
-   the booking window trigger, the blackout table, the live-status function and
-   the reminder queue. It is safe to re-run.
+   Two migrations must be applied, in order:
+
+   - `20261227120000_inventory_management_and_reminders.sql` adds the columns,
+     the booking window trigger, the blackout table, the live-status function and
+     the reminder queue.
+   - `20261227130000_catalogue_media_rates_extras.sql` adds the
+     `catalogue-media` bucket with its storage policies, the service-fee and VAT
+     columns, `catalogue_rates`, `catalogue_extras`, `booking_extras` and
+     `bookings.price_breakdown`.
+
+   Both are safe to re-run.
 
 2. **Set the environment variables** (see `.env.example`):
 
@@ -144,8 +217,11 @@ hand, from the dashboard.
 
 | Route | Access | Purpose |
 |---|---|---|
-| `catalogueStatus` | staff | Live board: every apartment and car with its state, countdown target and upcoming blocks |
-| `saveCatalogue` | admin for pricing/publishing/deleting, staff for blocks | Create, edit, publish, archive, delete, block, unblock, housekeeping |
+| `catalogueStatus` | staff | Live board: every apartment and car with its state, countdown target, upcoming blocks and the current rate card |
+| `catalogueCalendar` | staff | One item's month: its reservations and blackouts, up to 62 days |
+| `catalogueMedia` | staff | A signed upload URL for one photograph on one listing |
+| `quoteBooking` | public | The priced quote for a set of dates, plus the extras on offer; rate-limited |
+| `saveCatalogue` | admin for pricing, rates, extras, publishing and deleting; staff for blocks | Create, edit, publish, archive, delete, block, unblock, housekeeping, rate, deleteRate, extra, deleteExtra, extras |
 | `sendBookingReminders` | cron secret or admin | Sweep the reminder queue; `{ dryRun: true }` reports what would go out |
 
 Every write goes through an explicit field allowlist (`api/_lib/catalogue.js`).
@@ -164,7 +240,14 @@ second path that skips validation.
 - The chauffeur fee is read from the vehicle (`chauffeur_fee`), on both the
   admin board and the public booking total. The old hardcoded ₦30,000 is only a
   fallback for vehicles that have no configured fee.
-- Every catalogue change is written to the audit log with a readable summary.
+- A photograph can only be uploaded for a listing that is already saved, only in
+  a real image format, and only up to 10MB.
+- A guest is never charged a figure the server did not compute: the booking
+  endpoint reprices the dates itself and ignores the amount in the request.
+- Check-in and check-out times are server stamps; the browser cannot supply or
+  backdate them.
+- Every catalogue change, rate change and extra change is written to the audit
+  log with a readable summary.
 
 ---
 
@@ -173,8 +256,10 @@ second path that skips validation.
 Documented in `docs/ADMIN_INVENTORY_MANAGEMENT_PLAN.md`. The highest-value
 follow-ups from here:
 
-1. Photo upload to a `catalogue-media` bucket (today the forms take URLs).
-2. A month calendar per item, with drag-to-block and click-to-open-booking.
-3. Seasonal rates, fees and extras on the public quote.
-4. Check-in / check-out buttons on the bookings screen (the columns exist and
-   the reminders already use them).
+1. Fleet documents (insurance, roadworthiness, service) with expiry warnings.
+2. A guest record: repeat bookings, notes, and a per-guest history.
+3. Reporting: occupancy and revenue per item, not just per month.
+4. Handover emails at check-in and check-out (the stamps exist today; the
+   notification templates do not).
+5. A photography gallery on the public listing that uses every uploaded image,
+   not just the cover.

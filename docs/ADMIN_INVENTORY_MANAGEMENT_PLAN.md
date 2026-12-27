@@ -9,10 +9,13 @@
 > - 24-hour (one night) minimum stay, enforced in four places
 > - Reminder engine: guest + super admin + administrators, at 24h, 2h and check-out
 > - Allowlisted catalogue API with audit trail; the generic data route now refuses inventory writes
+> - Photo upload to the `catalogue-media` bucket via signed URLs (B1–B8)
+> - A month calendar per item with drag-to-block and click-to-open-booking (D1)
+> - Seasonal rates, service fee, VAT and extras, priced by one shared engine and
+>   shown on the public quote (C3–C10)
+> - Check-in / check-out on the bookings screen, stamped by the server (D5)
 >
-> Still open from this list: photo upload (B1–B8), seasonal rates and extras
-> (C3–C10), the month calendar (D1), check-in/out controls (D5), fleet documents
-> (E2–E5), guests (G) and reporting (H).
+> Still open from this list: fleet documents (E2–E5), guests (G) and reporting (H).
 
 ---
 

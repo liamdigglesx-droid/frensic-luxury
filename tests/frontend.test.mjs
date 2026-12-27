@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
@@ -1292,4 +1293,66 @@ test('the apartments board renders the live state and the timer for each room', 
   assert.match(text, /\d+[dhms]/, 'a real countdown is rendered, not a placeholder');
   assert.match(text, /Available/, 'the summary strip is present');
   assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+});
+
+test('the extras screen lists what is on offer, retires it, and offers it again', async () => {
+  const { window, errors } = dom();
+  const extras = [
+    { id: 'e1', name: 'Airport pickup', price: 25000, unit: 'per_booking', applies_to: 'both', max_qty: 2, active: true, display_order: 1 },
+    { id: 'e2', name: 'Late checkout', price: 15000, unit: 'per_booking', applies_to: 'stay', max_qty: 1, active: false, display_order: 2 },
+  ];
+  window.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ extras }) });
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import { BrowserRouter } from 'react-router-dom';
+    import AdminExtras from '@/pages/admin/AdminExtras';
+    createRoot(document.getElementById('root')).render(<BrowserRouter><AdminExtras /></BrowserRouter>);
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(400);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const text = window.document.body.textContent;
+  window.close();
+  assert.match(text, /Airport pickup/, 'a live extra is listed with its price');
+  assert.match(text, /25,000/, 'the price is formatted for the operator');
+  assert.match(text, /Late checkout/, 'a retired extra is still visible');
+  assert.match(text, /Restore/, 'a retired extra can be offered again');
+  assert.match(text, /Max quantity|Charged|Available for/, 'the form explains how an extra is priced');
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+});
+
+test('photographs, the month calendar and the quote are wired to the server, not computed locally', async () => {
+  const read = file => readFileSync(path.join(root, file), 'utf8');
+
+  // Photographs go through a signed upload, never a pasted service key.
+  const uploader = read('src/components/admin/ImageUploader.jsx');
+  assert.match(uploader, /catalogueMedia/, 'the uploader asks the API for a signed URL');
+  assert.match(uploader, /uploadToSignedUrl/, 'the file is PUT straight to storage');
+  assert.match(uploader, /10MB|10 \* 1024 \* 1024/, 'the size limit is stated');
+  assert.doesNotMatch(uploader, /SERVICE_ROLE|serviceRole/, 'the browser never holds a service key');
+
+  // The calendar reads one month at a time and hands a drag to the block dialog.
+  const calendar = read('src/components/admin/AvailabilityCalendar.jsx');
+  assert.match(calendar, /catalogueCalendar/);
+  assert.match(calendar, /onBlockRange/);
+  const board = read('src/components/admin/InventoryBoard.jsx');
+  assert.match(board, /AvailabilityCalendar/, 'the board can open a month');
+  assert.match(board, /RatesDialog/, 'the board can open the rate card');
+  assert.match(board, /initialRange/, 'a drag prefills the block dialog');
+
+  // The guest page asks the server for a price instead of multiplying in the browser.
+  const book = read('src/pages/Book.jsx');
+  assert.match(book, /quoteBooking/, 'the booking page is priced by the server');
+  assert.doesNotMatch(book, /const total = subtotal \+ chauffeurFee/, 'the local sum is gone');
+
+  // The counter handover stamps times on the server.
+  const bookings = read('src/pages/admin/AdminBookings.jsx');
+  assert.match(bookings, /checked_in/, 'staff can check a guest in');
+  assert.match(bookings, /'completed'/, 'staff can check a guest out');
 });

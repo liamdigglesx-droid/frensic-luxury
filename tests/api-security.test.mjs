@@ -795,3 +795,303 @@ test('reminders need a secret or an administrator, and each one is sent exactly 
     }
   }
 });
+
+// ---------------------------------------------------------------------------
+// Pricing, photographs, the month calendar and the counter handover.
+// ---------------------------------------------------------------------------
+
+const extraId = () => crypto.randomUUID();
+
+test('the public quote prices seasonal nights, extras, fees and tax on the server', async () => {
+  const { default: quoteHandler } = await import('../api/_lib/routes/quoteBooking.js');
+  const room = store.rooms[0];
+  room.price_per_night = 250000;
+  room.cleaning_fee = 0;
+  room.service_fee_pct = 0;
+  room.vat_pct = 0;
+  room.min_nights = 1;
+  store.catalogue_rates = [];
+  store.catalogue_extras = [];
+
+  const plain = mockResponse();
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32), guests_count: 2 }), plain);
+  assert.equal(plain.statusCode, 200, JSON.stringify(plain.body));
+  assert.equal(plain.body.quote.nights, 2, 'the 30th to the 32nd is two nights');
+  assert.equal(plain.body.quote.subtotal, 500000);
+  assert.equal(plain.body.quote.total, 500000, 'no fees configured means no fees charged');
+  assert.equal(plain.body.quote.seasonal, false);
+  assert.deepEqual(plain.body.extras, [], 'nothing on offer yet');
+
+  // A seasonal row wins over the base rate; when two overlap, the later start
+  // wins so a Christmas week beats a whole-month rate.
+  store.catalogue_rates = [
+    { id: extraId(), item_type: 'stay', item_id: 'royal-haven', starts_on: daysFromToday(30), ends_on: daysFromToday(32), rate: 300000, label: 'December' },
+    { id: extraId(), item_type: 'stay', item_id: 'royal-haven', starts_on: daysFromToday(31), ends_on: daysFromToday(32), rate: 400000, label: 'Christmas week' },
+  ];
+  const seasonal = mockResponse();
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32), guests_count: 2 }), seasonal);
+  assert.equal(seasonal.statusCode, 200, JSON.stringify(seasonal.body));
+  assert.equal(seasonal.body.quote.seasonal, true);
+  assert.equal(seasonal.body.quote.nightlyTotal, 700000, '300,000 then 400,000');
+  assert.equal(seasonal.body.quote.nightly[1].label, 'Christmas week');
+
+  // Extras are priced from the catalogue, capped at the item's own maximum, and
+  // only offered when they apply to this kind of booking.
+  const pickup = extraId();
+  const carSeat = extraId();
+  store.catalogue_extras = [
+    { id: pickup, name: 'Airport pickup', price: 10000, unit: 'per_night', applies_to: 'both', max_qty: 2, active: true, display_order: 1 },
+    { id: carSeat, name: 'Child seat', price: 5000, unit: 'per_booking', applies_to: 'drive', max_qty: 1, active: true, display_order: 2 },
+    { id: extraId(), name: 'Retired transfer', price: 9999, unit: 'per_booking', applies_to: 'both', max_qty: 1, active: false, display_order: 3 },
+  ];
+  room.service_fee_pct = 5;
+  room.vat_pct = 7.5;
+
+  const priced = mockResponse();
+  await quoteHandler(req({
+    booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32), guests_count: 2,
+    extras: [{ id: pickup, qty: 5 }],
+  }), priced);
+  assert.equal(priced.statusCode, 200, JSON.stringify(priced.body));
+  const quote = priced.body.quote;
+  // Two nights at 300,000 and 400,000, the pickup capped at two units and
+  // charged for both nights.
+  assert.equal(quote.extras.length, 1);
+  assert.equal(quote.extras[0].qty, 2, 'the requested five are capped at the maximum of two');
+  assert.equal(quote.extras[0].total, 40000);
+  assert.equal(quote.subtotal, 740000);
+  assert.equal(quote.serviceFee, 37000, 'the service fee is charged on the subtotal');
+  assert.equal(quote.vat, 58275, 'VAT is charged on the subtotal plus the service fee');
+  assert.equal(quote.total, 835275);
+  assert.equal(Math.round(quote.total * 100), Math.round(quote.subtotal * 100) + Math.round(quote.serviceFee * 100) + Math.round(quote.vat * 100), 'the kobo add up');
+  assert.deepEqual(priced.body.extras.map(extra => extra.name), ['Airport pickup'], 'car extras are not offered on a stay');
+
+  const wrongItem = mockResponse();
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32), extras: [{ id: carSeat }] }), wrongItem);
+  assert.equal(wrongItem.statusCode, 400, 'a car-only extra cannot be bought for an apartment');
+
+  const unknown = mockResponse();
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32), extras: [{ id: extraId() }] }), unknown);
+  assert.equal(unknown.statusCode, 400);
+
+  const oneNight = mockResponse();
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 31) }), oneNight);
+  assert.equal(oneNight.statusCode, 200);
+  assert.equal(oneNight.body.quote.nights, 1, 'one night is the 24-hour billing unit');
+
+  const backwards = mockResponse();
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(32, 30) }), backwards);
+  assert.equal(backwards.statusCode, 400);
+
+  const noPrice = mockResponse();
+  room.price_per_night = 0;
+  await quoteHandler(req({ booking_type: 'stay', item_id: 'royal-haven', ...windowDates(30, 32) }), noPrice);
+  room.price_per_night = 250000;
+  assert.equal(noPrice.statusCode, 503);
+
+  room.service_fee_pct = 0;
+  room.vat_pct = 0;
+  store.catalogue_rates = [];
+  store.catalogue_extras = [];
+});
+
+test('a booking records the same breakdown the guest was quoted', async () => {
+  const room = store.rooms[0];
+  room.price_per_night = 250000;
+  room.cleaning_fee = 50000;
+  room.service_fee_pct = 2.5;
+  room.vat_pct = 7.5;
+  store.catalogue_extras = [
+    { id: extraId(), name: 'Airport pickup', price: 20000, unit: 'per_booking', applies_to: 'both', max_qty: 1, active: true, display_order: 1 },
+  ];
+  const pickupId = store.catalogue_extras[0].id;
+
+  const created = mockResponse();
+  await createBooking(req({
+    ...validBooking, ...windowDates(200, 202), guest_email: 'priced@example.com',
+    extras: [{ id: pickupId, qty: 1 }],
+  }), created);
+  assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+  // 2 × 250,000 + 50,000 cleaning + 20,000 pickup = 570,000; 2.5% = 14,250;
+  // 7.5% of 584,250 = 43,818.75.
+  assert.equal(created.body.total_amount, 628068.75);
+  assert.equal(created.body.price_breakdown.extras[0].name, 'Airport pickup');
+  assert.equal(created.body.price_breakdown.vat, 43818.75);
+  const stored = store.bookings.find(row => row.id === created.body.id);
+  assert.ok(stored.price_breakdown, 'the breakdown is kept with the booking');
+  assert.equal(store.booking_extras.filter(row => row.booking_id === created.body.id).length, 1);
+
+  room.cleaning_fee = 0;
+  room.service_fee_pct = 0;
+  room.vat_pct = 0;
+  store.catalogue_extras = [];
+});
+
+test('photograph uploads are staff-only and restricted to real image types and sizes', async () => {
+  const { default: catalogueMedia } = await import('../api/_lib/routes/catalogueMedia.js');
+  const room = store.rooms[0];
+
+  const anonymous = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: room.id, content_type: 'image/jpeg', size: 1000 }), anonymous);
+  assert.equal(anonymous.statusCode, 403);
+
+  const guest = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: room.id, content_type: 'image/jpeg', size: 1000 }, { authorization: 'Bearer guest-token' }), guest);
+  assert.equal(guest.statusCode, 403);
+
+  const allowed = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: room.id, content_type: 'image/webp', size: 2_000_000 }, { authorization: 'Bearer staff-token' }), allowed);
+  assert.equal(allowed.statusCode, 200, JSON.stringify(allowed.body));
+  assert.equal(allowed.body.bucket, 'catalogue-media');
+  assert.ok(allowed.body.path.startsWith(`catalogue/apartments/${room.id}/`));
+  assert.ok(allowed.body.path.endsWith('.webp'));
+  assert.ok(allowed.body.token);
+  assert.match(allowed.body.publicUrl, /catalogue-media/);
+
+  const svg = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: room.id, content_type: 'image/svg+xml', size: 1000 }, { authorization: 'Bearer staff-token' }), svg);
+  assert.equal(svg.statusCode, 400, 'SVG carries script, so it is not an uploadable photograph');
+
+  const tooBig = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: room.id, content_type: 'image/jpeg', size: 11 * 1024 * 1024 }, { authorization: 'Bearer staff-token' }), tooBig);
+  assert.equal(tooBig.statusCode, 400);
+
+  const unsaved = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: 'royal-haven', content_type: 'image/jpeg', size: 1000 }, { authorization: 'Bearer staff-token' }), unsaved);
+  assert.equal(unsaved.statusCode, 400);
+  assert.match(unsaved.body.error, /save the listing/i);
+
+  const missing = mockResponse();
+  await catalogueMedia(req({ item_type: 'stay', item_id: crypto.randomUUID(), content_type: 'image/jpeg', size: 1000 }, { authorization: 'Bearer staff-token' }), missing);
+  assert.equal(missing.statusCode, 404);
+});
+
+test('the month calendar shows one item’s reservations and blackouts to staff only', async () => {
+  const { default: catalogueCalendar } = await import('../api/_lib/routes/catalogueCalendar.js');
+  const bookingId = crypto.randomUUID();
+  store.bookings.push({
+    id: bookingId, booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
+    guest_name: 'Calendar Guest', guest_email: 'calendar@example.com', guest_phone: '08000000000',
+    start_date: daysFromToday(10), end_date: daysFromToday(12), nights_or_days: 2,
+    payment_status: 'paid', booking_status: 'confirmed', booking_reference: 'FL-CAL00001', total_amount: 500000,
+  });
+
+  const anonymous = mockResponse();
+  await catalogueCalendar(req({ item_type: 'stay', item_id: 'royal-haven', from: daysFromToday(0), to: daysFromToday(31) }), anonymous);
+  assert.equal(anonymous.statusCode, 403);
+
+  const staff = mockResponse();
+  await catalogueCalendar(req({ item_type: 'stay', item_id: 'royal-haven', from: daysFromToday(0), to: daysFromToday(31) }, { authorization: 'Bearer staff-token' }), staff);
+  assert.equal(staff.statusCode, 200, JSON.stringify(staff.body));
+  assert.equal(staff.body.item.name, 'Royal Haven');
+  assert.equal(staff.body.item.checkInTime, '14:00');
+  const shown = staff.body.bookings.find(row => row.id === bookingId);
+  assert.ok(shown, 'the reservation is on the calendar');
+  assert.equal(shown.guestName, 'Calendar Guest');
+  assert.equal(shown.reference, 'FL-CAL00001');
+  assert.ok(Array.isArray(staff.body.blocks));
+
+  const wrongMonth = mockResponse();
+  await catalogueCalendar(req({ item_type: 'stay', item_id: 'royal-haven', from: daysFromToday(300), to: daysFromToday(330) }, { authorization: 'Bearer staff-token' }), wrongMonth);
+  assert.equal(wrongMonth.statusCode, 200);
+  assert.equal(wrongMonth.body.bookings.length, 0, 'a month without the booking shows nothing');
+
+  const tooLong = mockResponse();
+  await catalogueCalendar(req({ item_type: 'stay', item_id: 'royal-haven', from: daysFromToday(0), to: daysFromToday(120) }, { authorization: 'Bearer staff-token' }), tooLong);
+  assert.equal(tooLong.statusCode, 400);
+
+  const unknown = mockResponse();
+  await catalogueCalendar(req({ item_type: 'stay', item_id: 'no-such-room', from: daysFromToday(0), to: daysFromToday(31) }, { authorization: 'Bearer staff-token' }), unknown);
+  assert.equal(unknown.statusCode, 404);
+});
+
+test('administrators set seasonal rates and extras; retiring an extra keeps old bookings honest', async () => {
+  const { default: saveCatalogue } = await import('../api/_lib/routes/saveCatalogue.js');
+  const room = store.rooms[0];
+
+  // Operational staff cannot touch the commercial offer, including rates.
+  const staffRate = mockResponse();
+  await saveCatalogue(req({ action: 'rate', item_type: 'stay', item_id: 'royal-haven', starts_on: '2032-12-20', ends_on: '2032-12-27', rate: 900000 }, { authorization: 'Bearer staff-token' }), staffRate);
+  assert.equal(staffRate.statusCode, 403);
+
+  await withAdmin(async headers => {
+    const saved = mockResponse();
+    await saveCatalogue(req({ action: 'rate', item_type: 'stay', item_id: room.id, starts_on: '2032-12-20', ends_on: '2032-12-27', rate: 900000, label: 'Christmas' }, headers), saved);
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.rate.item_id, 'royal-haven', 'rates are stored against the canonical slug');
+    assert.equal(Number(saved.body.rate.rate), 900000);
+
+    const backwards = mockResponse();
+    await saveCatalogue(req({ action: 'rate', item_type: 'stay', item_id: room.id, starts_on: '2032-12-27', ends_on: '2032-12-20', rate: 1 }, headers), backwards);
+    assert.equal(backwards.statusCode, 400);
+
+    const free = mockResponse();
+    await saveCatalogue(req({ action: 'rate', item_type: 'stay', item_id: room.id, starts_on: '2032-12-20', ends_on: '2032-12-27', rate: 0 }, headers), free);
+    assert.equal(free.statusCode, 400);
+
+    const removed = mockResponse();
+    await saveCatalogue(req({ action: 'deleteRate', id: saved.body.rate.id }, headers), removed);
+    assert.equal(removed.statusCode, 200);
+    assert.equal(store.catalogue_rates.some(row => row.id === saved.body.rate.id), false);
+
+    const extra = mockResponse();
+    await saveCatalogue(req({ action: 'extra', name: 'Airport pickup', price: 25000, unit: 'per_booking', applies_to: 'both', max_qty: 2 }, headers), extra);
+    assert.equal(extra.statusCode, 200, JSON.stringify(extra.body));
+    assert.equal(extra.body.extra.name, 'Airport pickup');
+    assert.equal(extra.body.extra.active, true);
+
+    const nameless = mockResponse();
+    await saveCatalogue(req({ action: 'extra', price: 1000 }, headers), nameless);
+    assert.equal(nameless.statusCode, 400);
+
+    const listed = mockResponse();
+    await saveCatalogue(req({ action: 'extras' }, headers), listed);
+    assert.equal(listed.statusCode, 200);
+    assert.ok(listed.body.extras.some(row => row.id === extra.body.extra.id));
+
+    // Retiring, not deleting: a booking may already point at this id.
+    const retired = mockResponse();
+    await saveCatalogue(req({ action: 'deleteExtra', id: extra.body.extra.id }, headers), retired);
+    assert.equal(retired.statusCode, 200);
+    assert.equal(retired.body.extra.active, false);
+    assert.ok(store.catalogue_extras.some(row => row.id === extra.body.extra.id), 'the row survives');
+  });
+
+  const staffExtra = mockResponse();
+  await saveCatalogue(req({ action: 'extra', name: 'Smuggled extra', price: 1 }, { authorization: 'Bearer staff-token' }), staffExtra);
+  assert.equal(staffExtra.statusCode, 403);
+});
+
+test('check-in and check-out are stamped by the server, not the browser', async () => {
+  const bookingId = crypto.randomUUID();
+  store.bookings.push({
+    id: bookingId, booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
+    guest_name: 'Counter Guest', guest_email: 'counter@example.com', guest_phone: '08000000000',
+    start_date: daysFromToday(0), end_date: daysFromToday(2), nights_or_days: 2,
+    payment_status: 'paid', booking_status: 'confirmed', booking_reference: 'FL-CHK00001', total_amount: 500000,
+  });
+
+  let res = mockResponse();
+  await dataHandler(req({
+    entity: 'Booking', action: 'update', id: bookingId,
+    data: { booking_status: 'checked_in', checked_in_at: '1999-01-01T00:00:00.000Z' },
+  }, { authorization: 'Bearer staff-token' }), res);
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  const checkedIn = store.bookings.find(row => row.id === bookingId);
+  assert.equal(checkedIn.booking_status, 'checked_in');
+  assert.notEqual(checkedIn.checked_in_at, '1999-01-01T00:00:00.000Z', 'the browser cannot backdate a handover');
+  assert.ok(Date.parse(checkedIn.checked_in_at) > Date.now() - 60_000);
+
+  res = mockResponse();
+  await dataHandler(req({ entity: 'Booking', action: 'update', id: bookingId, data: { booking_status: 'completed' } }, { authorization: 'Bearer staff-token' }), res);
+  assert.equal(res.statusCode, 200);
+  const checkedOut = store.bookings.find(row => row.id === bookingId);
+  assert.equal(checkedOut.booking_status, 'completed');
+  assert.ok(checkedOut.checked_out_at, 'checkout is stamped too');
+  assert.equal(checkedOut.checked_in_at, checkedIn.checked_in_at, 'the first stamp is kept');
+
+  res = mockResponse();
+  await dataHandler(req({ entity: 'Booking', action: 'update', id: bookingId, data: { booking_status: 'cancelled' } }, { authorization: 'Bearer staff-token' }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(store.bookings.find(row => row.id === bookingId).hold_expires_at, null, 'a cancellation releases any hold');
+});

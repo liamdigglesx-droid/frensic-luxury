@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Save, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import ImageUploader from './ImageUploader';
 
 const GOLD = '#C9A84C';
 const INPUT = {
@@ -71,6 +72,8 @@ const APARTMENT_SECTIONS = [
       { key: 'price_per_night', label: 'Nightly rate (₦)', type: 'money', required: true },
       { key: 'cleaning_fee', label: 'Cleaning fee (₦)', type: 'money' },
       { key: 'security_deposit', label: 'Security deposit (₦)', type: 'money' },
+      { key: 'service_fee_pct', label: 'Service fee (%)', type: 'number', min: 0, max: 100 },
+      { key: 'vat_pct', label: 'VAT (%)', type: 'number', min: 0, max: 100, help: '7.5 is the Nigerian rate' },
       { key: 'min_nights', label: 'Minimum nights', type: 'number', min: 1, max: 365, help: '1 = the 24-hour minimum' },
       { key: 'check_in_time', label: 'Check-in time', type: 'time', help: 'Africa/Lagos' },
       { key: 'check_out_time', label: 'Check-out time', type: 'time' },
@@ -129,6 +132,8 @@ const CAR_SECTIONS = [
       { key: 'price_per_day', label: 'Daily rate (₦)', type: 'money', required: true },
       { key: 'chauffeur_fee', label: 'Chauffeur fee per day (₦)', type: 'money' },
       { key: 'delivery_fee', label: 'Delivery fee (₦)', type: 'money' },
+      { key: 'service_fee_pct', label: 'Service fee (%)', type: 'number', min: 0, max: 100 },
+      { key: 'vat_pct', label: 'VAT (%)', type: 'number', min: 0, max: 100 },
       { key: 'min_days', label: 'Minimum days', type: 'number', min: 1, max: 365, help: '1 = the 24-hour minimum' },
       { key: 'pickup_time', label: 'Pickup time', type: 'time' },
       { key: 'return_time', label: 'Return time', type: 'time' },
@@ -171,6 +176,8 @@ const DEFAULTS = {
   notice_hours: '0',
   cleaning_fee: '0',
   security_deposit: '0',
+  service_fee_pct: '0',
+  vat_pct: '0',
   chauffeur_fee: '30000',
   delivery_fee: '0',
   display_order: '0',
@@ -338,6 +345,19 @@ export default function InventoryDialog({ open, itemType, item, onClose, onSaved
                 <h3 className="text-[11px] tracking-[0.22em] uppercase" style={{ color: GOLD }}>{section.title}</h3>
                 {section.note && <p className="text-[11px] mt-1" style={{ color: '#666' }}>{section.note}</p>}
               </div>
+              {section.title === 'Photography' && (
+                <ImageUploader
+                  itemType={itemType}
+                  itemId={recordId}
+                  cover={values.image_url || ''}
+                  gallery={String(values.gallery || '').split(/[\n,]/).map(part => part.trim()).filter(Boolean)}
+                  onChange={({ image_url, gallery }) => setValues(current => ({
+                    ...current,
+                    image_url: image_url || '',
+                    gallery: (gallery || []).join('\n'),
+                  }))}
+                />
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {section.fields.map(field => (
                   <div key={field.key} className={field.span === 2 ? 'sm:col-span-2' : ''}>

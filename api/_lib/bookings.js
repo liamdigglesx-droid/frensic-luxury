@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ApiError } from './http.js';
 import { hashGuestToken, publicBooking } from './supabase.js';
+import { buildQuote } from './pricing.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,7 +47,12 @@ export function validateBookingInput(body = {}) {
   if (!guestPhone || guestPhone.length > 30) throw new ApiError(400, 'Enter a valid phone number.');
   const specialRequests = String(body.special_requests || '').slice(0, 2000);
   const chauffeur = bookingType === 'drive' && body.chauffeur === true;
-  return { bookingType, paymentMethod, itemId, startDate, endDate, nights, guestEmail, guestName, guestPhone, guestsCount, specialRequests, chauffeur };
+  // Extras are identified by id and quantity; their prices always come from the
+  // catalogue, never from the request.
+  const extras = body.extras == null ? [] : (Array.isArray(body.extras) ? body.extras : null);
+  if (extras === null) throw new ApiError(400, 'Extras must be a list.');
+  if (extras.length > 10) throw new ApiError(400, 'That is too many extras.');
+  return { bookingType, paymentMethod, itemId, startDate, endDate, nights, guestEmail, guestName, guestPhone, guestsCount, specialRequests, chauffeur, extras };
 }
 
 export async function findCatalogItem(client, bookingType, itemId) {
@@ -61,7 +67,7 @@ export async function findCatalogItem(client, bookingType, itemId) {
   return result.data;
 }
 
-export function quoteBooking(item, input) {
+export async function quoteBooking(client, item, input) {
   const unitPrice = Number(input.bookingType === 'stay' ? item.price_per_night : item.price_per_day);
   if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new ApiError(503, 'Catalog pricing is unavailable.');
   const capacity = Number(input.bookingType === 'stay' ? item.max_guests : item.seats);
@@ -85,15 +91,18 @@ export function quoteBooking(item, input) {
       throw new ApiError(400, `This option needs at least ${notice} hours' notice.`);
     }
   }
-  // The per-vehicle chauffeur fee is the configured one; the constant is only
-  // the fallback for a vehicle that predates the pricing form.
-  const configuredChauffeurFee = Number(item.chauffeur_fee);
-  const chauffeurPerDay = Number.isFinite(configuredChauffeurFee) && configuredChauffeurFee > 0
-    ? configuredChauffeurFee
-    : CHAUFFEUR_FEE_PER_DAY;
-  const chauffeurFee = input.chauffeur ? chauffeurPerDay * input.nights : 0;
-  const totalAmount = (Math.round(unitPrice * 100) * input.nights + Math.round(chauffeurFee * 100)) / 100;
-  return { unitPrice, totalAmount };
+  // Seasonal rates, fees, taxes and extras all come from the shared engine, so
+  // the recorded total is the one the guest was quoted.
+  const quote = await buildQuote(client, {
+    item,
+    itemType: input.bookingType,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    chauffeur: input.chauffeur,
+    extras: input.extras,
+    chauffeurFallback: CHAUFFEUR_FEE_PER_DAY,
+  });
+  return { unitPrice: quote.baseRate, totalAmount: quote.total, quote };
 }
 
 export function isActiveHold(row, now = Date.now()) {
@@ -143,7 +152,7 @@ export async function createBookingRecord(client, body) {
       ? 'Those dates are closed for this option. Please choose different dates.'
       : 'Those dates are no longer available. Please choose different dates.', 'dates_unavailable');
   }
-  const { unitPrice, totalAmount } = quoteBooking(item, input);
+  const { unitPrice, totalAmount, quote } = await quoteBooking(client, item, input);
   const guestToken = crypto.randomBytes(32).toString('base64url');
   const record = {
     booking_type: input.bookingType,
@@ -170,12 +179,30 @@ export async function createBookingRecord(client, body) {
     // Call-to-book requests are confirmed manually by staff, so they do not create a short checkout hold.
     hold_expires_at: input.paymentMethod === 'call_to_book' ? null : new Date(Date.now() + HOLD_MINUTES * 60000).toISOString(),
     guest_access_hash: hashGuestToken(guestToken),
+    // The receipt explains itself: what was charged, and why.
+    price_breakdown: quote,
   };
   const { data, error } = await client.from('bookings').insert(record).select().single();
   if (error) {
     if (['23505', '23P01'].includes(error.code)) throw new ApiError(409, 'Those dates are no longer available. Please choose different dates.', 'dates_unavailable');
     throw new ApiError(503, 'Booking could not be created. Please try again.');
   }
+
+  if (quote.extras?.length) {
+    // The sale is already recorded; a failure here must not fail the booking,
+    // but it must be visible in the log.
+    const { error: extrasError } = await client.from('booking_extras').insert(quote.extras.map(extra => ({
+      booking_id: data.id,
+      extra_id: extra.id,
+      name: extra.name,
+      unit: extra.unit,
+      qty: extra.qty,
+      unit_price: extra.unitPrice,
+      total: extra.total,
+    })));
+    if (extrasError) console.error('[booking-extras]', extrasError.message);
+  }
+
   return { ...publicBooking(data), guest_access_token: guestToken };
 }
 

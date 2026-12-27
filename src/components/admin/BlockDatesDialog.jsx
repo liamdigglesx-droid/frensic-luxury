@@ -21,22 +21,24 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' 
  * or private use without inventing a fake booking, and the booking engine reads
  * the same rows, so a blocked night cannot be sold.
  */
-export default function BlockDatesDialog({ open, item, itemType, blocks = [], onClose, onChanged }) {
+export default function BlockDatesDialog({ open, item, itemType, blocks = [], initialRange = null, onClose, onChanged }) {
   const [startsOn, setStartsOn] = useState(today());
   const [endsOn, setEndsOn] = useState(today());
   const [reason, setReason] = useState('Maintenance');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // A drag on the calendar opens this dialog with the range already filled in;
+  // the reason is still an operator decision, so it is never pre-blocked.
   useEffect(() => {
     if (open) {
-      setStartsOn(today());
-      setEndsOn(today());
+      setStartsOn(initialRange?.from || today());
+      setEndsOn(initialRange?.to || initialRange?.from || today());
       setReason('Maintenance');
       setError('');
       setBusy(false);
     }
-  }, [open, item]);
+  }, [open, item, initialRange]);
 
   if (!open || !item) return null;
 

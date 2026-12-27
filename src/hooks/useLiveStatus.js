@@ -21,6 +21,7 @@ export function useNow(intervalMs = 1000) {
 export default function useLiveStatus(location) {
   const [items, setItems] = useState([]);
   const [blocks, setBlocks] = useState([]);
+  const [rates, setRates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [generatedAt, setGeneratedAt] = useState(null);
@@ -33,6 +34,7 @@ export default function useLiveStatus(location) {
       if (!mounted.current) return;
       setItems(Array.isArray(payload.items) ? payload.items : []);
       setBlocks(Array.isArray(payload.blocks) ? payload.blocks : []);
+      setRates(Array.isArray(payload.rates) ? payload.rates : []);
       setGeneratedAt(payload.generatedAt || new Date().toISOString());
       setError('');
     } catch (err) {
@@ -57,5 +59,5 @@ export default function useLiveStatus(location) {
     };
   }, [load]);
 
-  return { items, blocks, loading, error, generatedAt, refresh: load };
+  return { items, blocks, rates, loading, error, generatedAt, refresh: load };
 }

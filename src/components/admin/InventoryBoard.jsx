@@ -4,6 +4,8 @@ import useLiveStatus, { useNow } from '@/hooks/useLiveStatus';
 import InventoryCard from './InventoryCard';
 import InventoryDialog from './InventoryDialog';
 import BlockDatesDialog from './BlockDatesDialog';
+import AvailabilityCalendar from './AvailabilityCalendar';
+import RatesDialog from './RatesDialog';
 import { formatLagos, summariseLiveStatus } from '@/lib/availability';
 import { base44 } from '@/api/base44Client';
 
@@ -29,11 +31,13 @@ export default function InventoryBoard({ itemType, title, subtitle, noun, loadLa
   const [editing, setEditing] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [blocking, setBlocking] = useState(null);
+  const [calendar, setCalendar] = useState(null);
+  const [ratingItem, setRatingItem] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState('');
   const [refreshError, setRefreshError] = useState('');
 
-  const { items, blocks, loading, error, generatedAt, refresh } = useLiveStatus(location);
+  const { items, blocks, rates, loading, error, generatedAt, refresh } = useLiveStatus(location);
   const now = useNow(1000);
 
   const summary = useMemo(() => summariseLiveStatus(items), [items]);
@@ -185,7 +189,9 @@ export default function InventoryBoard({ itemType, title, subtitle, noun, loadLa
               now={now}
               busy={busyId === item.item_id}
               onEdit={openEdit}
-              onBlock={target => { setBlocking(target); }}
+              onBlock={target => setBlocking({ item: target })}
+              onCalendar={target => setCalendar(target)}
+              onRates={target => setRatingItem(target)}
               onStatusChange={changeStatus}
             />
           ))}
@@ -205,10 +211,37 @@ export default function InventoryBoard({ itemType, title, subtitle, noun, loadLa
 
       <BlockDatesDialog
         open={Boolean(blocking)}
-        item={blocking}
+        item={blocking?.item || null}
+        initialRange={blocking || null}
         itemType={itemType}
         blocks={blocks}
         onClose={() => setBlocking(null)}
+        onChanged={refresh}
+      />
+
+      <AvailabilityCalendar
+        open={Boolean(calendar)}
+        item={calendar}
+        itemType={itemType}
+        onClose={() => setCalendar(null)}
+        onBlockRange={range => {
+          // A drag on the calendar is a request to block: hand the dates to the
+          // dialog so the reason is still recorded.
+          const target = calendar;
+          setCalendar(null);
+          setBlocking({ item: target, from: range.from, to: range.to });
+        }}
+        onOpenBooking={booking => {
+          window.open(`/dashboard/admin/bookings?bookingId=${booking.id}`, '_self');
+        }}
+      />
+
+      <RatesDialog
+        open={Boolean(ratingItem)}
+        item={ratingItem}
+        itemType={itemType}
+        rates={rates}
+        onClose={() => setRatingItem(null)}
         onChanged={refresh}
       />
     </div>

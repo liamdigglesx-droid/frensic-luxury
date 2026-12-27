@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Building2, CalendarOff, Car, ExternalLink, Pencil } from 'lucide-react';
+import { BadgePercent, Building2, CalendarDays, CalendarOff, Car, ExternalLink, Pencil } from 'lucide-react';
 import { Countdown, StatusDetail, StatusPill } from './LiveStatus';
 import { formatLagos, formatMoney, inventoryStatus } from '@/lib/availability';
 
@@ -10,7 +10,7 @@ const CARD = { backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0
  * One apartment or vehicle, with the two facts an operator needs at a glance:
  * what state it is in, and how long until that changes.
  */
-export default function InventoryCard({ item, now, onEdit, onBlock, onStatusChange, busy }) {
+export default function InventoryCard({ item, now, onEdit, onBlock, onCalendar, onRates, onStatusChange, busy }) {
   const status = inventoryStatus(item, now);
   const isStay = item.item_type === 'stay';
   const Icon = isStay ? Building2 : Car;
@@ -76,7 +76,13 @@ export default function InventoryCard({ item, now, onEdit, onBlock, onStatusChan
           <button onClick={() => onEdit(item)} className="flex-1 h-9 inline-flex items-center justify-center gap-2 text-[10px] tracking-[0.16em] uppercase" style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ddd' }}>
             <Pencil size={12} /> Edit
           </button>
-          <button onClick={() => onBlock(item)} className="h-9 px-3 inline-flex items-center justify-center gap-2 text-[10px] tracking-[0.16em] uppercase" style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ddd' }} title="Block dates">
+          <button onClick={() => onCalendar(item)} className="h-9 px-3 inline-flex items-center justify-center" style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ddd' }} title="Availability calendar">
+            <CalendarDays size={12} />
+          </button>
+          <button onClick={() => onRates(item)} className="h-9 px-3 inline-flex items-center justify-center" style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ddd' }} title="Seasonal rates">
+            <BadgePercent size={12} />
+          </button>
+          <button onClick={() => onBlock(item)} className="h-9 px-3 inline-flex items-center justify-center" style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ddd' }} title="Block dates">
             <CalendarOff size={12} />
           </button>
           <Link to={`/${item.location}`} className="h-9 px-3 inline-flex items-center justify-center" style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ddd' }} title="View on site">

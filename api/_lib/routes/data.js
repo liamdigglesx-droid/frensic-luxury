@@ -132,6 +132,15 @@ export default async function handler(req, res) {
         const { data: existing } = await client.from(table).select('*').eq('id', id).single();
         if (!existing) throw new ApiError(404, 'Booking not found.');
         changes = clean(changes, BOOKING_STAFF_FIELDS);
+        // Check-in and check-out are stamped by the server, never supplied by
+        // the browser, so the timeline on an apartment cannot be edited from
+        // the outside.
+        if (changes.booking_status && changes.booking_status !== existing.booking_status) {
+          const now = new Date().toISOString();
+          if (changes.booking_status === 'checked_in' && !existing.checked_in_at) changes.checked_in_at = now;
+          if (changes.booking_status === 'completed' && !existing.checked_out_at) changes.checked_out_at = now;
+          if (changes.booking_status === 'cancelled') changes.hold_expires_at = null;
+        }
         if (changes.payment_status === 'paid') {
           if (existing.payment_method === 'paystack' && !actor.isAdmin) throw new ApiError(403, 'Card payments must be verified by Paystack.', 'forbidden');
           changes.payment_verified_at = new Date().toISOString();

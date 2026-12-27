@@ -8,6 +8,13 @@ import {
 } from '../catalogue.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const isoDate = (value, field) => {
+  const text = String(value || '');
+  if (!DATE.test(text)) throw new ApiError(400, `Choose a valid ${field}.`);
+  return text;
+};
 
 async function bookedCount(client, table, item) {
   const keys = [item.slug, item.id, item.legacy_id].filter(Boolean);
@@ -81,6 +88,113 @@ export default async function handler(req, res) {
         summary: summariseCatalogueChange(existing.item_type, 'unblock', {}),
       });
       return res.json({ success: true });
+    }
+
+    if (action === 'extras') {
+      const { data: extras, error } = await client
+        .from('catalogue_extras')
+        .select('*')
+        .order('display_order', { ascending: true })
+        .limit(200);
+      if (error) throw new ApiError(503, 'The extras list is unavailable.');
+      return res.json({ extras: extras || [] });
+    }
+
+    // ---------------------------------------------------------------- rates --
+    if (action === 'rate') {
+      const itemType = body.item_type;
+      const table = tableFor(itemType);
+      const itemId = String(body.item_id || '').trim();
+      if (!itemId) throw new ApiError(400, 'Choose an item to price.');
+      const { data: item } = UUID.test(itemId)
+        ? await client.from(table).select('id,name,slug').eq('id', itemId).maybeSingle()
+        : await client.from(table).select('id,name,slug').eq('slug', itemId).maybeSingle();
+      if (!item) throw new ApiError(404, 'That listing no longer exists.');
+
+      const startsOn = isoDate(body.starts_on, 'start date');
+      const endsOn = isoDate(body.ends_on, 'end date');
+      if (endsOn < startsOn) throw new ApiError(400, 'The rate must end on or after it starts.');
+      const rate = Number(body.rate);
+      if (!Number.isFinite(rate) || rate <= 0) throw new ApiError(400, 'Enter a nightly rate above zero.');
+
+      const record = {
+        item_type: itemType,
+        item_id: item.slug || item.id,
+        starts_on: startsOn,
+        ends_on: endsOn,
+        rate: Math.round(rate * 100) / 100,
+        label: body.label ? String(body.label).slice(0, 120) : null,
+      };
+      const saved = body.id
+        ? await client.from('catalogue_rates').update(record).eq('id', String(body.id)).select().single()
+        : await client.from('catalogue_rates').insert(record).select().single();
+      if (saved.error) throw new ApiError(503, 'The rate could not be saved.');
+      await auditRequest(req, {
+        actor,
+        action: 'rate',
+        entity: itemType === 'stay' ? 'Room' : 'Car',
+        entityId: item.id,
+        summary: `Rate: ${item.name} · ${startsOn} → ${endsOn} · ₦${Number(record.rate).toLocaleString('en-NG')}`,
+        changes: redactChanges(record),
+      });
+      return res.json({ success: true, rate: saved.data });
+    }
+
+    if (action === 'deleteRate') {
+      const rateId = String(body.id || '');
+      if (!UUID.test(rateId)) throw new ApiError(400, 'Choose a rate to remove.');
+      const { data: existing } = await client.from('catalogue_rates').select('*').eq('id', rateId).maybeSingle();
+      if (!existing) throw new ApiError(404, 'That rate no longer exists.');
+      const removed = await client.from('catalogue_rates').delete().eq('id', rateId);
+      if (removed.error) throw new ApiError(503, 'The rate could not be removed.');
+      await auditRequest(req, {
+        actor,
+        action: 'deleteRate',
+        entity: existing.item_type === 'stay' ? 'Room' : 'Car',
+        entityId: existing.item_id,
+        summary: `Rate removed: ${existing.starts_on} → ${existing.ends_on}`,
+      });
+      return res.json({ success: true });
+    }
+
+    // --------------------------------------------------------------- extras --
+    if (action === 'extra') {
+      const name = String(body.name || '').trim();
+      if (!name || name.length > 120) throw new ApiError(400, 'Give the extra a name.');
+      const price = Number(body.price);
+      if (!Number.isFinite(price) || price < 0) throw new ApiError(400, 'Enter a valid price.');
+      const unit = ['per_booking', 'per_night', 'per_day'].includes(body.unit) ? body.unit : 'per_booking';
+      const appliesTo = ['stay', 'drive', 'both'].includes(body.applies_to) ? body.applies_to : 'both';
+      const maxQty = Math.min(20, Math.max(1, Number(body.max_qty) || 1));
+      const record = {
+        name: name.slice(0, 120),
+        description: body.description ? String(body.description).slice(0, 500) : null,
+        price: Math.round(price * 100) / 100,
+        unit,
+        applies_to: appliesTo,
+        max_qty: maxQty,
+        active: body.active !== false,
+        display_order: Math.max(0, Number(body.display_order) || 0),
+      };
+      const saved = body.id
+        ? await client.from('catalogue_extras').update(record).eq('id', String(body.id)).select().single()
+        : await client.from('catalogue_extras').insert(record).select().single();
+      if (saved.error) throw new ApiError(503, 'The extra could not be saved.');
+      await auditRequest(req, { actor, action: body.id ? 'update' : 'create', entity: 'Extra', entityId: saved.data?.id, summary: `Extra: ${record.name} · ₦${Number(record.price).toLocaleString('en-NG')}` });
+      return res.json({ success: true, extra: saved.data });
+    }
+
+    if (action === 'deleteExtra') {
+      const extraId = String(body.id || '');
+      if (!UUID.test(extraId)) throw new ApiError(400, 'Choose an extra to remove.');
+      const { data: existing } = await client.from('catalogue_extras').select('*').eq('id', extraId).maybeSingle();
+      if (!existing) throw new ApiError(404, 'That extra no longer exists.');
+      // Retire rather than delete: existing bookings may reference the id, and
+      // the sold price lives on the booking itself.
+      const retired = await client.from('catalogue_extras').update({ active: false }).eq('id', extraId).select().single();
+      if (retired.error) throw new ApiError(503, 'The extra could not be retired.');
+      await auditRequest(req, { actor, action: 'update', entity: 'Extra', entityId: extraId, summary: `Extra retired: ${existing.name}` });
+      return res.json({ success: true, extra: retired.data });
     }
 
     const itemType = body.item_type;

@@ -29,11 +29,20 @@ export default async function handler(req, res) {
       .gt('ends_on', today)
       .limit(200);
 
+    // Seasonal rates travel with the board so the rates dialog can open
+    // instantly and show what is already set.
+    const { data: rates } = await client
+      .from('catalogue_rates')
+      .select('*')
+      .order('starts_on', { ascending: true })
+      .limit(500);
+
     return res.json({
       generatedAt: new Date().toISOString(),
       location,
       items: data || [],
       blocks: blocks || [],
+      rates: rates || [],
     });
   } catch (error) { return sendError(res, error); }
 }

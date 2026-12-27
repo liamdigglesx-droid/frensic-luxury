@@ -14,6 +14,7 @@ const migrations = [
   'supabase/migrations/20261207150000_visitor_analytics_and_audit_log.sql',
   'supabase/migrations/20261208120000_city_location_on_catalog.sql',
   'supabase/migrations/20261227120000_inventory_management_and_reminders.sql',
+  'supabase/migrations/20261227130000_catalogue_media_rates_extras.sql',
 ];
 
 async function database({ beforeSecurity } = {}) {
@@ -392,5 +393,57 @@ test('the reminder sweep is not executable by anonymous or signed-in guests', as
   assert.deepEqual(result.rows[0], {
     anon_due: false, auth_due: false, service_due: true, anon_status: false, auth_status: true,
   });
+  await db.close();
+});
+
+test('seasonal rates, extras and the tax columns are constrained and private', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  const roomId = (await db.query(`select id from public.rooms where slug='royal-haven'`)).rows[0].id;
+
+  // A percentage outside 0–100 is a data-entry slip, not a price.
+  await assert.rejects(db.exec(`update public.rooms set service_fee_pct = 101 where id='${roomId}'`), /service_fee|vat|check/i);
+  await assert.rejects(db.exec(`update public.rooms set vat_pct = -1 where id='${roomId}'`), /service_fee|vat|check/i);
+  await db.exec(`update public.rooms set service_fee_pct = 5, vat_pct = 7.5 where id='${roomId}'`);
+  const stored = (await db.query(`select service_fee_pct, vat_pct from public.rooms where id='${roomId}'`)).rows[0];
+  assert.equal(Number(stored.service_fee_pct), 5);
+  assert.equal(Number(stored.vat_pct), 7.5);
+
+  // A rate has to be positive and to end on or after it starts.
+  await assert.rejects(
+    db.exec(`insert into public.catalogue_rates (item_type,item_id,starts_on,ends_on,rate) values ('stay','royal-haven','2031-12-20','2031-12-27',0)`),
+    /rate|check/i,
+  );
+  await assert.rejects(
+    db.exec(`insert into public.catalogue_rates (item_type,item_id,starts_on,ends_on,rate) values ('stay','royal-haven','2031-12-27','2031-12-20',100)`),
+    /rate|check|range/i,
+  );
+  await db.exec(`insert into public.catalogue_rates (item_type,item_id,starts_on,ends_on,rate,label) values ('stay','royal-haven','2031-12-20','2031-12-27',900000,'Christmas')`);
+
+  // Extras are readable by the public only while they are on offer.
+  await db.exec(`insert into public.catalogue_extras (name,price,unit,applies_to,max_qty,active,display_order) values ('Airport pickup',25000,'per_booking','both',2,true,1), ('Retired thing',1000,'per_booking','both',1,false,2)`);
+  await db.exec(claims('00000000-0000-0000-0000-000000000002', 'anon', null));
+  const publicExtras = await db.query(`select name from public.catalogue_extras order by name`);
+  assert.deepEqual(publicExtras.rows.map(row => row.name), ['Airport pickup'], 'a retired extra is not offered');
+  const publicRates = await db.query(`select count(*)::int as n from public.catalogue_rates`);
+  assert.equal(publicRates.rows[0].n, 0, 'the public can never read the rate card');
+
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+  const staffRates = await db.query(`select count(*)::int as n from public.catalogue_rates`);
+  assert.equal(staffRates.rows[0].n, 1);
+
+  // A booking keeps its own copy of what was sold, and the copy goes with it.
+  await db.exec(`insert into public.bookings (booking_type,item_id,item_name,start_date,end_date,guest_email,guest_name,total_amount,payment_status,booking_status,nights_or_days,booking_reference,price_breakdown)
+    values ('stay','royal-haven','Royal Haven','2031-12-21','2031-12-23','guest@example.com','Ada',500000,'paid','confirmed',2,'FL-RATE0001','{"total":500000}'::jsonb)`);
+  const bookingId = (await db.query(`select id from public.bookings where booking_reference='FL-RATE0001'`)).rows[0].id;
+  await db.exec(`insert into public.booking_extras (booking_id,name,unit,qty,unit_price,total) values ('${bookingId}','Airport pickup','per_booking',1,25000,25000)`);
+  assert.equal((await db.query(`select count(*)::int as n from public.booking_extras`)).rows[0].n, 1);
+  await db.exec(`delete from public.bookings where id='${bookingId}'`);
+  assert.equal((await db.query(`select count(*)::int as n from public.booking_extras`)).rows[0].n, 0, 'booking extras cascade with the booking');
+
+  // The photograph bucket is public to read and staff-only to write.
+  const buckets = await db.query(`select id, public from storage.buckets where id = 'catalogue-media'`);
+  assert.equal(buckets.rows.length, 1, 'the media bucket exists');
+  assert.equal(buckets.rows[0].public, true);
   await db.close();
 });

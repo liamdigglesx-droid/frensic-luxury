@@ -11,7 +11,7 @@ export const ROOM_FIELDS = Object.freeze([
   'featured', 'display_order', 'location', 'slug', 'active', 'status',
   'address', 'unit_number', 'floor', 'check_in_time', 'check_out_time',
   'min_nights', 'notice_hours', 'booking_horizon_days', 'cleaning_fee',
-  'security_deposit', 'housekeeping_status',
+  'security_deposit', 'housekeeping_status', 'service_fee_pct', 'vat_pct',
 ]);
 
 export const CAR_FIELDS = Object.freeze([
@@ -22,6 +22,7 @@ export const CAR_FIELDS = Object.freeze([
   'pickup_time', 'return_time', 'min_days', 'notice_hours',
   'booking_horizon_days', 'chauffeur_fee', 'delivery_fee',
   'insurance_expires_on', 'service_due_on', 'operational_status',
+  'service_fee_pct', 'vat_pct',
 ]);
 
 export const STATUSES = Object.freeze(['draft', 'published', 'archived']);
@@ -75,6 +76,15 @@ function integer(field, value, { min = 0, max = 1000000 } = {}) {
     throw new ApiError(400, `${field} must be a whole number between ${min} and ${max}.`);
   }
   return number;
+}
+
+function percent(field, value) {
+  if (value == null || value === '') return 0;
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0 || number > 100) {
+    throw new ApiError(400, `${field} must be a percentage between 0 and 100.`);
+  }
+  return Math.round(number * 100) / 100;
 }
 
 function clock(field, value) {
@@ -149,6 +159,8 @@ export function normaliseRoom(input) {
     // Clearing the field means the 24-hour minimum, never "no minimum".
     out.min_nights = integer('Minimum nights', data.min_nights, { min: 1, max: 365 }) ?? 1;
   }
+  if ('service_fee_pct' in data) out.service_fee_pct = percent('Service fee', data.service_fee_pct);
+  if ('vat_pct' in data) out.vat_pct = percent('VAT', data.vat_pct);
   if ('housekeeping_status' in data) {
     if (!HOUSEKEEPING.includes(data.housekeeping_status)) throw new ApiError(400, 'Choose a valid housekeeping status.');
     out.housekeeping_status = data.housekeeping_status;
@@ -202,6 +214,8 @@ export function normaliseCar(input) {
   if ('min_days' in data) {
     out.min_days = integer('Minimum days', data.min_days, { min: 1, max: 365 }) ?? 1;
   }
+  if ('service_fee_pct' in data) out.service_fee_pct = percent('Service fee', data.service_fee_pct);
+  if ('vat_pct' in data) out.vat_pct = percent('VAT', data.vat_pct);
   if ('insurance_expires_on' in data) out.insurance_expires_on = dateOnly('Insurance expiry', data.insurance_expires_on);
   if ('service_due_on' in data) out.service_due_on = dateOnly('Service due date', data.service_due_on);
   if ('operational_status' in data) {
