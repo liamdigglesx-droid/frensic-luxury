@@ -35,5 +35,11 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/sendBookingReminders",
+      "schedule": "0 6 * * *"
+    }
   ]
 }

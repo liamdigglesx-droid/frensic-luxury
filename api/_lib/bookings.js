@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ApiError } from './http.js';
 import { hashGuestToken, publicBooking } from './supabase.js';
+import { buildQuote } from './pricing.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,7 +34,9 @@ export function validateBookingInput(body = {}) {
   const guestPhone = String(body.guest_phone || '').trim();
   const guestsCount = Number(body.guests_count);
   if (!['stay', 'drive'].includes(bookingType)) throw new ApiError(400, 'Choose a valid booking type.');
-  if (!['paystack', 'bank_transfer', 'call_to_book'].includes(paymentMethod)) throw new ApiError(400, 'Choose a valid payment method.');
+  // 'office' is a booking the team recorded themselves — cash at the desk, a
+  // transfer already in the account, or a decision the owner made on the phone.
+  if (!['paystack', 'bank_transfer', 'call_to_book', 'office'].includes(paymentMethod)) throw new ApiError(400, 'Choose a valid payment method.');
   if (paymentMethod === 'call_to_book' && bookingType !== 'drive') throw new ApiError(400, 'Call to book is only available for car rentals.');
   if (!itemId || itemId.length > 100) throw new ApiError(400, 'Choose a valid room or vehicle.');
   if (!DATE.test(startDate || '') || !DATE.test(endDate || '')) throw new ApiError(400, 'Enter valid dates.');
@@ -46,28 +49,62 @@ export function validateBookingInput(body = {}) {
   if (!guestPhone || guestPhone.length > 30) throw new ApiError(400, 'Enter a valid phone number.');
   const specialRequests = String(body.special_requests || '').slice(0, 2000);
   const chauffeur = bookingType === 'drive' && body.chauffeur === true;
-  return { bookingType, paymentMethod, itemId, startDate, endDate, nights, guestEmail, guestName, guestPhone, guestsCount, specialRequests, chauffeur };
+  // Extras are identified by id and quantity; their prices always come from the
+  // catalogue, never from the request.
+  const extras = body.extras == null ? [] : (Array.isArray(body.extras) ? body.extras : null);
+  if (extras === null) throw new ApiError(400, 'Extras must be a list.');
+  if (extras.length > 10) throw new ApiError(400, 'That is too many extras.');
+  return { bookingType, paymentMethod, itemId, startDate, endDate, nights, guestEmail, guestName, guestPhone, guestsCount, specialRequests, chauffeur, extras };
 }
 
 export async function findCatalogItem(client, bookingType, itemId) {
   const table = bookingType === 'stay' ? 'rooms' : 'cars';
-  let result = await client.from(table).select('*').eq('slug', itemId).eq('active', true).maybeSingle();
-  if (!result.data && UUID.test(itemId)) result = await client.from(table).select('*').eq('id', itemId).eq('active', true).maybeSingle();
-  if (!result.data) result = await client.from(table).select('*').eq('legacy_id', itemId).eq('active', true).maybeSingle();
+  // A draft or archived item is not sellable, no matter how old the link is.
+  const published = row => client.from(table).select('*').eq(row.column, row.value).eq('active', true).eq('status', 'published').maybeSingle();
+  let result = await published({ column: 'slug', value: itemId });
+  if (!result.data && UUID.test(itemId)) result = await published({ column: 'id', value: itemId });
+  if (!result.data) result = await published({ column: 'legacy_id', value: itemId });
   if (result.error) throw new ApiError(503, 'Catalog is temporarily unavailable.');
   if (!result.data) throw new ApiError(400, 'The selected room or vehicle is unavailable.');
   return result.data;
 }
 
-export function quoteBooking(item, input) {
+export async function quoteBooking(client, item, input) {
   const unitPrice = Number(input.bookingType === 'stay' ? item.price_per_night : item.price_per_day);
   if (!Number.isFinite(unitPrice) || unitPrice <= 0) throw new ApiError(503, 'Catalog pricing is unavailable.');
   const capacity = Number(input.bookingType === 'stay' ? item.max_guests : item.seats);
   if (Number.isFinite(capacity) && capacity > 0 && input.guestsCount > capacity) throw new ApiError(400, `This option accepts at most ${capacity} guests.`);
   if (input.chauffeur && item.chauffeur_available === false) throw new ApiError(400, 'Chauffeur service is unavailable for this vehicle.');
-  const chauffeurFee = input.chauffeur ? CHAUFFEUR_FEE_PER_DAY * input.nights : 0;
-  const totalAmount = (Math.round(unitPrice * 100) * input.nights + Math.round(chauffeurFee * 100)) / 100;
-  return { unitPrice, totalAmount };
+  // The shortest bookable stay is one night, or the item's own minimum if that
+  // is longer. One night is the 24-hour block, whatever the clock times are.
+  const minimum = Math.max(1, Number(input.bookingType === 'stay' ? item.min_nights : item.min_days) || 1);
+  if (input.nights < minimum) {
+    throw new ApiError(400, `This ${input.bookingType === 'stay' ? 'apartment' : 'vehicle'} requires a minimum of ${minimum} ${input.bookingType === 'stay' ? 'night' : 'day'}${minimum === 1 ? '' : 's'}.`);
+  }
+  const horizon = Number(item.booking_horizon_days);
+  if (Number.isFinite(horizon) && horizon > 0) {
+    const ahead = Math.round((Date.parse(`${input.startDate}T00:00:00Z`) - Date.parse(`${businessToday()}T00:00:00Z`)) / 86400000);
+    if (ahead > horizon) throw new ApiError(400, `This option can be booked up to ${horizon} days ahead.`);
+  }
+  const notice = Number(item.notice_hours);
+  if (Number.isFinite(notice) && notice > 0) {
+    const earliest = Date.now() + notice * 3600000;
+    if (Date.parse(`${input.startDate}T14:00:00+01:00`) < earliest) {
+      throw new ApiError(400, `This option needs at least ${notice} hours' notice.`);
+    }
+  }
+  // Seasonal rates, fees, taxes and extras all come from the shared engine, so
+  // the recorded total is the one the guest was quoted.
+  const quote = await buildQuote(client, {
+    item,
+    itemType: input.bookingType,
+    startDate: input.startDate,
+    endDate: input.endDate,
+    chauffeur: input.chauffeur,
+    extras: input.extras,
+    chauffeurFallback: CHAUFFEUR_FEE_PER_DAY,
+  });
+  return { unitPrice: quote.baseRate, totalAmount: quote.total, quote };
 }
 
 export function isActiveHold(row, now = Date.now()) {
@@ -79,22 +116,45 @@ export function isActiveHold(row, now = Date.now()) {
     && Date.parse(row.hold_expires_at) > now;
 }
 
-export async function checkAvailability(client, { itemId, startDate, endDate, excludeBookingId }) {
+// A blackout the owner set in the admin panel is as real as a reservation: the
+// apartment is in maintenance, the car is off the road, or the family is using
+// it. Blocks are inclusive of both dates, and checked after reservations so the
+// caller can say which one blocked the request.
+export async function checkAvailability(client, { itemId, itemType, startDate, endDate, excludeBookingId }) {
   const { data, error } = await client.from('bookings')
     .select('id,item_id,start_date,end_date,payment_status,transfer_status,booking_status,hold_expires_at')
     .eq('item_id', itemId).lt('start_date', endDate).gt('end_date', startDate).limit(500);
   if (error) throw new ApiError(503, 'Availability is temporarily unavailable.');
   const conflict = (data || []).some(row => row.id !== excludeBookingId && isActiveHold(row));
-  return { available: !conflict };
+  if (conflict) return { available: false, reason: 'reserved' };
+
+  const blocks = await client.from('catalogue_blocks').select('*').eq('item_id', itemId).limit(200);
+  if (blocks.error) {
+    // A deployment that predates the blocks table must not stop bookings.
+    return { available: true, reason: null };
+  }
+  const blocked = (blocks.data || []).some(block => {
+    if (itemType && block.item_type && block.item_type !== itemType) return false;
+    return String(block.starts_on) < String(endDate) && String(block.ends_on) >= String(startDate);
+  });
+  if (blocked) {
+    const blocking = (blocks.data || []).find(block => String(block.starts_on) < String(endDate) && String(block.ends_on) >= String(startDate));
+    return { available: false, reason: 'blocked', block: blocking || null };
+  }
+  return { available: true, reason: null };
 }
 
 export async function createBookingRecord(client, body) {
   const input = validateBookingInput(body);
   const item = await findCatalogItem(client, input.bookingType, input.itemId);
   const canonicalItemId = item.slug || item.legacy_id || item.id;
-  const availability = await checkAvailability(client, { itemId: canonicalItemId, startDate: input.startDate, endDate: input.endDate });
-  if (!availability.available) throw new ApiError(409, 'Those dates are no longer available. Please choose different dates.', 'dates_unavailable');
-  const { unitPrice, totalAmount } = quoteBooking(item, input);
+  const availability = await checkAvailability(client, { itemId: canonicalItemId, itemType: input.bookingType, startDate: input.startDate, endDate: input.endDate });
+  if (!availability.available) {
+    throw new ApiError(409, availability.reason === 'blocked'
+      ? 'Those dates are closed for this option. Please choose different dates.'
+      : 'Those dates are no longer available. Please choose different dates.', 'dates_unavailable');
+  }
+  const { unitPrice, totalAmount, quote } = await quoteBooking(client, item, input);
   const guestToken = crypto.randomBytes(32).toString('base64url');
   const record = {
     booking_type: input.bookingType,
@@ -121,12 +181,30 @@ export async function createBookingRecord(client, body) {
     // Call-to-book requests are confirmed manually by staff, so they do not create a short checkout hold.
     hold_expires_at: input.paymentMethod === 'call_to_book' ? null : new Date(Date.now() + HOLD_MINUTES * 60000).toISOString(),
     guest_access_hash: hashGuestToken(guestToken),
+    // The receipt explains itself: what was charged, and why.
+    price_breakdown: quote,
   };
   const { data, error } = await client.from('bookings').insert(record).select().single();
   if (error) {
     if (['23505', '23P01'].includes(error.code)) throw new ApiError(409, 'Those dates are no longer available. Please choose different dates.', 'dates_unavailable');
     throw new ApiError(503, 'Booking could not be created. Please try again.');
   }
+
+  if (quote.extras?.length) {
+    // The sale is already recorded; a failure here must not fail the booking,
+    // but it must be visible in the log.
+    const { error: extrasError } = await client.from('booking_extras').insert(quote.extras.map(extra => ({
+      booking_id: data.id,
+      extra_id: extra.id,
+      name: extra.name,
+      unit: extra.unit,
+      qty: extra.qty,
+      unit_price: extra.unitPrice,
+      total: extra.total,
+    })));
+    if (extrasError) console.error('[booking-extras]', extrasError.message);
+  }
+
   return { ...publicBooking(data), guest_access_token: guestToken };
 }
 

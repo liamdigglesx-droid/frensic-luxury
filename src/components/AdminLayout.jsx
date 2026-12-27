@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, CalendarCheck, MessageSquare, Bell, Users, Star, KeyRound,
-  Menu, X, ChevronRight, Building2, LogOut, ChartNoAxesCombined, ScrollText,
+  Menu, X, ChevronRight, Building2, LogOut, ChartNoAxesCombined, ScrollText, Car, Sparkles,
   Search, Command, ExternalLink, ShieldCheck,
 } from 'lucide-react';
 
@@ -17,6 +17,14 @@ const NAV_GROUPS = [
       { path: '/dashboard/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
       { path: '/dashboard/admin/analytics', label: 'Visitors', icon: ChartNoAxesCombined },
       { path: '/dashboard/admin/audit', label: 'Audit log', icon: ScrollText },
+    ],
+  },
+  {
+    label: 'Catalogue',
+    items: [
+      { path: '/dashboard/admin/apartments', label: 'Apartments', icon: Building2 },
+      { path: '/dashboard/admin/cars', label: 'Cars', icon: Car },
+      { path: '/dashboard/admin/extras', label: 'Extras', icon: Sparkles },
     ],
   },
   {

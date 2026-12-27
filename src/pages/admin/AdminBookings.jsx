@@ -1,7 +1,16 @@
 import { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Building2, Car, Search, Download, CheckCircle2, Loader2 } from 'lucide-react';
+import { Building2, Car, Search, Download, CheckCircle2, Loader2, LogIn, LogOut, CalendarPlus } from 'lucide-react';
 import BookingsExcelExport from '@/components/admin/BookingsExcelExport';
+import ManualBookingDialog from '@/components/admin/ManualBookingDialog';
+import { CITY_FILTERS, bookingCity, buildCityIndex, cityLabel } from '@/lib/cities';
+
+const PAYMENT_METHODS = {
+  paystack: 'Paystack',
+  bank_transfer: 'Bank Transfer',
+  call_to_book: 'Call to Book',
+  office: 'Office / cash',
+};
 
 const GOLD = '#C9A84C';
 const CARD_BG = { backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' };
@@ -42,11 +51,25 @@ export default function AdminBookings() {
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [filterCity, setFilterCity] = useState('all');
+  const [cityIndex, setCityIndex] = useState({});
   const [expanded, setExpanded] = useState(() => new URLSearchParams(window.location.search).get('bookingId'));
   const [confirmingId, setConfirmingId] = useState(null);
+  const [manualOpen, setManualOpen] = useState(false);
 
+  const load = () => base44.entities.Booking.list('-created_date', 500)
+    .then(setBookings)
+    .catch(() => setBookings([]))
+    .finally(() => setLoading(false));
+
+  useEffect(() => { load(); }, []);
+
+  // The city lives on the apartment or the car, not on the booking, so the
+  // catalogue is read once and bookings are matched back to it.
   useEffect(() => {
-    base44.entities.Booking.list('-created_date', 500).then(setBookings).catch(() => setBookings([])).finally(() => setLoading(false));
+    base44.functions.invoke('catalogueStatus', {})
+      .then(response => setCityIndex(buildCityIndex(response?.data?.items || [])))
+      .catch(() => setCityIndex({}));
   }, []);
 
   useEffect(() => {
@@ -83,7 +106,32 @@ export default function AdminBookings() {
     }
   };
 
+  const handleHandover = async (booking, status) => {
+    const label = status === 'checked_in' ? 'check this guest in' : 'check this guest out';
+    if (!window.confirm(`Are you sure you want to ${label}?`)) return;
+    setConfirmingId(booking.id);
+    try {
+      await base44.entities.Booking.update(booking.id, { booking_status: status });
+      // The server stamps the real time; mirror it locally so the row updates
+      // without waiting for a refresh.
+      const stamp = new Date().toISOString();
+      setBookings(prev => prev.map(b => b.id === booking.id
+        ? {
+            ...b,
+            booking_status: status,
+            ...(status === 'checked_in' ? { checked_in_at: stamp } : {}),
+            ...(status === 'completed' ? { checked_out_at: stamp } : {}),
+          }
+        : b));
+    } catch (err) {
+      alert(err?.message || 'That booking could not be updated.');
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
   const filtered = bookings.filter(b => {
+    const city = bookingCity(b, cityIndex);
     const matchSearch = !search ||
       (b.guest_name || '').toLowerCase().includes(search.toLowerCase()) ||
       (b.guest_email || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -92,55 +140,95 @@ export default function AdminBookings() {
       (b.end_date || '').toLowerCase().includes(search.toLowerCase());
     const matchType = filterType === 'all' || b.booking_type === filterType;
     const matchStatus = filterStatus === 'all' || b.payment_status === filterStatus;
-    return matchSearch && matchType && matchStatus;
+    const matchCity = filterCity === 'all' || city === filterCity;
+    return matchSearch && matchType && matchStatus && matchCity;
   });
 
   const totalFiltered = filtered.reduce((s, b) => s + (b.total_amount || 0), 0);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-3xl mb-1" style={{ color: '#F9F9F9' }}>Bookings</h1>
-        <p className="text-xs tracking-widest uppercase" style={{ color: '#888' }}>All reservations</p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-serif text-3xl mb-1" style={{ color: '#F9F9F9' }}>Bookings</h1>
+          <p className="text-xs tracking-widest uppercase" style={{ color: '#888' }}>All reservations</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <BookingsExcelExport bookings={filtered} cityIndex={cityIndex} />
+          <button
+            onClick={() => setManualOpen(true)}
+            className="h-10 px-4 inline-flex items-center gap-2 text-[11px] tracking-[0.16em] uppercase font-semibold"
+            style={{ backgroundColor: GOLD, color: '#050505' }}
+          >
+            <CalendarPlus size={13} /> New booking
+          </button>
+        </div>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative flex-1 min-w-48">
+      {/* Filters: search on its own line, then the three controls. Nothing
+          shares a row with the primary actions, which is what caused the
+          overlap on a laptop. */}
+      <div className="space-y-3">
+        <div className="relative">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: '#666' }} />
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search customer, room, car, or date..."
+            placeholder="Search guest, apartment, car, phone or date…"
+            aria-label="Search bookings"
             className="w-full h-10 pl-9 pr-4 text-sm bg-transparent outline-none"
             style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9' }}
           />
         </div>
-        <select
-          value={filterType}
-          onChange={e => setFilterType(e.target.value)}
-          className="h-10 px-4 text-sm outline-none"
-          style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9', backgroundColor: '#0a0a0a' }}
-        >
-          <option value="all">All Types</option>
-          <option value="stay">Stays</option>
-          <option value="drive">Car Rentals</option>
-        </select>
-        <select
-          value={filterStatus}
-          onChange={e => setFilterStatus(e.target.value)}
-          className="h-10 px-4 text-sm outline-none"
-          style={{ border: '1px solid rgba(255,255,255,0.1)', color: '#F9F9F9', backgroundColor: '#0a0a0a' }}
-        >
-          <option value="all">All Status</option>
-          <option value="paid">Paid</option>
-          <option value="pending">Pending</option>
-          <option value="failed">Failed</option>
-        </select>
-        <div className="text-xs tracking-wide" style={{ color: '#888' }}>
-          {filtered.length} results · <span style={{ color: GOLD }}>₦{totalFiltered.toLocaleString()}</span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center" role="group" aria-label="City">
+            {CITY_FILTERS.map(city => (
+              <button
+                key={city.value}
+                onClick={() => setFilterCity(city.value)}
+                className="h-9 px-3 text-[10px] tracking-[0.14em] uppercase -ml-px first:ml-0"
+                style={{
+                  color: filterCity === city.value ? '#050505' : '#999',
+                  backgroundColor: filterCity === city.value ? GOLD : 'transparent',
+                  border: `1px solid ${filterCity === city.value ? GOLD : 'rgba(255,255,255,0.12)'}`,
+                }}
+                aria-pressed={filterCity === city.value}
+              >
+                {city.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={filterType}
+            onChange={e => setFilterType(e.target.value)}
+            className="h-9 px-3 text-[11px] tracking-[0.08em] uppercase outline-none"
+            style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ccc', backgroundColor: '#0a0a0a' }}
+            aria-label="Booking type"
+          >
+            <option value="all">All types</option>
+            <option value="stay">Stays</option>
+            <option value="drive">Car rentals</option>
+          </select>
+
+          <select
+            value={filterStatus}
+            onChange={e => setFilterStatus(e.target.value)}
+            className="h-9 px-3 text-[11px] tracking-[0.08em] uppercase outline-none"
+            style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ccc', backgroundColor: '#0a0a0a' }}
+            aria-label="Payment status"
+          >
+            <option value="all">All payments</option>
+            <option value="paid">Paid</option>
+            <option value="pending">Pending</option>
+            <option value="failed">Failed</option>
+          </select>
+
+          <div className="ml-auto text-[11px] tracking-[0.1em] uppercase" style={{ color: '#888' }}>
+            {filtered.length} booking{filtered.length === 1 ? '' : 's'} · <span style={{ color: GOLD }}>₦{totalFiltered.toLocaleString()}</span>
+          </div>
         </div>
-        <BookingsExcelExport bookings={filtered} />
       </div>
 
       {/* Table */}
@@ -156,7 +244,7 @@ export default function AdminBookings() {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
-                  {['Type', 'Guest', 'Item', 'Dates', 'Amount', 'Payment', 'Booking', 'Ref', 'Action'].map(h => (
+                  {['Guest', 'Item', 'Dates', 'Amount', 'Status', 'Action'].map(h => (
                     <th key={h} className="text-left px-5 py-3 text-[10px] tracking-[0.2em] uppercase" style={{ color: '#666' }}>{h}</th>
                   ))}
                 </tr>
@@ -165,7 +253,10 @@ export default function AdminBookings() {
                 {filtered.map(b => {
                   const isConfirmed = b.payment_status === 'paid' && b.booking_status === 'confirmed';
                   const isCancelled = b.booking_status === 'cancelled';
+                  const isCheckedIn = b.booking_status === 'checked_in';
+                  const isCompleted = b.booking_status === 'completed';
                   const isConfirming = confirmingId === b.id;
+                  const city = bookingCity(b, cityIndex);
 
                   return (
                     <>
@@ -178,29 +269,61 @@ export default function AdminBookings() {
                         onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.02)'}
                         onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
                       >
-                        <td className="px-5 py-3">
-                          <div className="flex items-center gap-2">
+                        <td className="px-4 py-3 align-top">
+                          <div style={{ color: '#F9F9F9' }}>{b.guest_name || '—'}</div>
+                          <div className="text-xs truncate max-w-[190px]" style={{ color: '#666' }}>{b.guest_email}</div>
+                          <div className="text-[10px] font-mono mt-0.5" style={{ color: '#444' }}>{b.booking_reference || b.payment_reference || '—'}</div>
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <div className="flex items-center gap-2" style={{ color: '#ccc' }}>
                             {b.booking_type === 'stay'
-                              ? <Building2 size={13} style={{ color: GOLD }} />
-                              : <Car size={13} style={{ color: GOLD }} />}
-                            <span className="text-[10px] uppercase tracking-wider" style={{ color: '#888' }}>{b.booking_type}</span>
+                              ? <Building2 size={13} style={{ color: GOLD, flexShrink: 0 }} />
+                              : <Car size={13} style={{ color: GOLD, flexShrink: 0 }} />}
+                            <span>{b.item_name || '—'}</span>
+                          </div>
+                          <span
+                            className="inline-block mt-1 text-[9px] px-1.5 py-0.5 tracking-[0.14em] uppercase"
+                            style={city
+                              ? { border: '1px solid rgba(201,168,76,0.35)', color: GOLD }
+                              : { border: '1px solid rgba(255,255,255,0.12)', color: '#666' }}
+                          >
+                            {cityLabel(city)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 align-top text-xs whitespace-nowrap" style={{ color: '#888' }}>
+                          <div>{b.start_date} → {b.end_date}</div>
+                          <div style={{ color: '#555' }}>{b.nights_or_days} {b.booking_type === 'stay' ? 'night' : 'day'}{Number(b.nights_or_days) === 1 ? '' : 's'}</div>
+                        </td>
+                        <td className="px-4 py-3 align-top font-medium whitespace-nowrap" style={{ color: '#F9F9F9' }}>₦{(b.total_amount || 0).toLocaleString()}</td>
+                        <td className="px-4 py-3 align-top">
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge status={b.payment_status} />
+                            <BookingStatusBadge status={b.booking_status} />
                           </div>
                         </td>
-                        <td className="px-5 py-3">
-                          <div style={{ color: '#F9F9F9' }}>{b.guest_name || '—'}</div>
-                          <div className="text-xs" style={{ color: '#666' }}>{b.guest_email}</div>
-                        </td>
-                        <td className="px-5 py-3" style={{ color: '#aaa' }}>{b.item_name || '—'}</td>
-                        <td className="px-5 py-3 text-xs" style={{ color: '#888' }}>{b.start_date} → {b.end_date}</td>
-                        <td className="px-5 py-3 font-medium" style={{ color: '#F9F9F9' }}>₦{(b.total_amount || 0).toLocaleString()}</td>
-                        <td className="px-5 py-3"><StatusBadge status={b.payment_status} /></td>
-                        <td className="px-5 py-3"><BookingStatusBadge status={b.booking_status} /></td>
-                        <td className="px-5 py-3 text-xs font-mono" style={{ color: '#555' }} title={b.payment_reference || ''}>{b.booking_reference || b.payment_reference || '—'}</td>
-                        <td className="px-5 py-3" onClick={e => e.stopPropagation()}>
-                          {isConfirmed ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] tracking-widest uppercase" style={{ color: '#4ade80' }}>
-                              <CheckCircle2 size={13} /> Confirmed
+                        <td className="px-4 py-3 align-top" onClick={e => e.stopPropagation()}>
+                          {isCheckedIn ? (
+                            <button
+                              onClick={() => handleHandover(b, 'completed')}
+                              disabled={isConfirming}
+                              className="inline-flex items-center gap-1.5 text-[10px] tracking-widest uppercase px-3 py-1.5 font-semibold transition-all disabled:opacity-60"
+                              style={{ backgroundColor: GOLD, color: '#050505' }}
+                            >
+                              {isConfirming ? <Loader2 size={12} className="animate-spin" /> : <LogOut size={12} />} Check out
+                            </button>
+                          ) : isCompleted ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] tracking-widest uppercase" style={{ color: '#94a3b8' }}>
+                              <CheckCircle2 size={13} /> Checked out
                             </span>
+                          ) : isConfirmed ? (
+                            <button
+                              onClick={() => handleHandover(b, 'checked_in')}
+                              disabled={isConfirming}
+                              className="inline-flex items-center gap-1.5 text-[10px] tracking-widest uppercase px-3 py-1.5 font-semibold transition-all disabled:opacity-60"
+                              style={{ border: `1px solid ${GOLD}`, color: GOLD }}
+                            >
+                              {isConfirming ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />} Check in
+                            </button>
                           ) : isCancelled ? (
                             <span className="text-[10px] tracking-widest uppercase" style={{ color: '#666' }}>—</span>
                           ) : (
@@ -225,9 +348,13 @@ export default function AdminBookings() {
                       </tr>
                       {expanded === b.id && (
                         <tr key={`${b.id}-exp`}>
-                          <td colSpan={9} className="px-5 py-4" style={{ backgroundColor: '#0d0d0d' }}>
+                          <td colSpan={6} className="px-5 py-4" style={{ backgroundColor: '#0d0d0d' }}>
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                               {[
+                                ['Client', `${b.guest_name || '—'}${b.guest_email ? ` · ${b.guest_email}` : ''}`],
+                                ['Booked by', b.booked_by_name
+                                  ? `${b.booked_by_name}${b.booked_by_role ? ` (${b.booked_by_role === 'admin' ? 'Administrator' : 'Staff'})` : ''}`
+                                  : (b.booked_by_email || 'Website / guest')],
                                 ['Phone', b.guest_phone],
                                 ['Guests', b.guests_count],
                                 ['Duration', `${b.nights_or_days} ${b.booking_type === 'stay' ? 'nights' : 'days'}`],
@@ -235,10 +362,14 @@ export default function AdminBookings() {
                                 ['Unit Price', `₦${(b.unit_price || 0).toLocaleString()}`],
                                 ['Booking Ref', b.booking_reference || '—'],
                                 ['Payment Ref', b.payment_reference || '—'],
-                                ['Payment Method', b.payment_method === 'bank_transfer' ? 'Bank Transfer' : b.payment_method === 'paystack' ? 'Paystack' : b.payment_method === 'call_to_book' ? 'Call to Book' : '—'],
+                                ['Payment Method', PAYMENT_METHODS[b.payment_method] || '—'],
+                                ['City', cityLabel(city)],
                                 ['Transfer Status', b.transfer_status ? b.transfer_status.replaceAll('_', ' ') : '—'],
                                 ['Special Requests', b.special_requests || 'None'],
                                 ['Booked On', b.created_date ? new Date(b.created_date).toLocaleDateString() : '—'],
+                                ['Checked In', b.checked_in_at ? new Date(b.checked_in_at).toLocaleString('en-NG') : '—'],
+                                ['Checked Out', b.checked_out_at ? new Date(b.checked_out_at).toLocaleString('en-NG') : '—'],
+                                ['Extras', (b.price_breakdown?.extras || []).length ? b.price_breakdown.extras.map(extra => `${extra.name}${extra.qty > 1 ? ` × ${extra.qty}` : ''}`).join(', ') : 'None'],
                               ].map(([label, val]) => (
                                 <div key={label}>
                                   <div className="tracking-widest uppercase mb-1" style={{ color: '#555' }}>{label}</div>
@@ -274,6 +405,13 @@ export default function AdminBookings() {
           </div>
         )}
       </div>
+
+      <ManualBookingDialog
+        open={manualOpen}
+        onClose={() => setManualOpen(false)}
+        onCreated={() => { load(); }}
+        isAdmin
+      />
     </div>
   );
 }

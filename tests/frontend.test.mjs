@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
@@ -1132,4 +1133,431 @@ test('Abuja uses the centered shared availability dialog and booking panel', asy
   } finally {
     window.close();
   }
+});
+
+// ---------------------------------------------------------------------------
+// The live availability board: countdown maths, status wording and wiring.
+// ---------------------------------------------------------------------------
+
+test('the countdown is honest about time, including when it has run out', async () => {
+  const { formatCountdown, formatCountdownLong, millisecondsUntil } = await import('../src/lib/availability.js');
+  assert.equal(formatCountdown(0), 'now');
+  assert.equal(formatCountdown(-1000), 'now', 'a passed deadline never shows negative time');
+  assert.equal(formatCountdown(null), '—');
+  assert.equal(formatCountdown(2 * 86400_000 + 4 * 3600_000 + 12 * 60_000), '2d 4h 12m');
+  assert.equal(formatCountdown(5 * 3600_000 + 12 * 60_000 + 3000), '5h 12m 3s');
+  assert.equal(formatCountdown(9 * 60_000 + 1500), '9m 1s');
+  assert.equal(formatCountdownLong(86400_000), '1 day');
+  assert.equal(formatCountdownLong(2 * 86400_000 + 3600_000), '2 days 1 hour');
+  assert.equal(millisecondsUntil(null), null);
+  assert.equal(millisecondsUntil('not-a-date'), null);
+  assert.equal(millisecondsUntil('2030-01-01T00:00:00Z', Date.parse('2029-12-31T00:00:00Z')), 86400_000);
+});
+
+test('each live state says what it means and points the timer at the right moment', async () => {
+  const { inventoryStatus, summariseLiveStatus } = await import('../src/lib/availability.js');
+  const now = Date.parse('2030-01-10T12:00:00Z');
+  const base = { item_type: 'stay', name: 'Royal Haven', catalogue_status: 'published' };
+
+  const free = inventoryStatus({ ...base, live_status: 'available' }, now);
+  assert.equal(free.label, 'Available');
+  assert.equal(free.countdownTo, null, 'nothing to count down to when it is free');
+  assert.equal(free.isSellable, true);
+
+  const booked = inventoryStatus({
+    ...base,
+    live_status: 'booked',
+    next_booking_id: 'b1', next_reference: 'FL-1', next_guest: 'Ada',
+    next_starts_at: '2030-01-10T13:00:00Z', next_ends_at: '2030-01-12T10:00:00Z',
+  }, now);
+  assert.equal(booked.label, 'Booked', 'the admin is told it is booked');
+  assert.equal(booked.countdownTo, '2030-01-10T13:00:00Z', 'counting down to check-in');
+  assert.match(booked.detail, /Check-in/);
+  assert.match(booked.detail, /Ada/);
+  assert.equal(booked.nextBooking.reference, 'FL-1');
+
+  const occupied = inventoryStatus({
+    ...base,
+    live_status: 'occupied',
+    current_booking_id: 'b2', current_reference: 'FL-2', current_guest: 'Bola',
+    current_starts_at: '2030-01-09T13:00:00Z', current_ends_at: '2030-01-12T10:00:00Z',
+    available_at: '2030-01-12T10:00:00Z',
+  }, now);
+  assert.equal(occupied.label, 'Unavailable', 'an occupied room reads as unavailable');
+  assert.equal(occupied.countdownTo, '2030-01-12T10:00:00Z', 'counting down to the moment it frees up');
+  assert.equal(occupied.countdownLabel, 'until it is free');
+  assert.equal(occupied.isSellable, false);
+  assert.match(occupied.detail, /Bola/);
+
+  const blocked = inventoryStatus({ ...base, live_status: 'blocked', block_reason: 'Deep cleaning', available_at: '2030-01-14T13:00:00Z' }, now);
+  assert.equal(blocked.label, 'Blocked');
+  assert.match(blocked.detail, /Deep cleaning/);
+
+  assert.equal(inventoryStatus({ ...base, live_status: 'inactive', catalogue_status: 'draft' }, now).label, 'Draft');
+  assert.equal(inventoryStatus({ ...base, live_status: 'inactive', catalogue_status: 'archived' }, now).label, 'Archived');
+  assert.equal(inventoryStatus(null, now).label, 'Unknown');
+
+  const summary = summariseLiveStatus([
+    { item_type: 'stay', live_status: 'occupied' },
+    { item_type: 'stay', live_status: 'booked' },
+    { item_type: 'drive', live_status: 'available' },
+    { item_type: 'drive', live_status: 'available' },
+  ]);
+  assert.equal(summary.occupied, 1);
+  assert.equal(summary.booked, 1);
+  assert.equal(summary.available, 2);
+  assert.equal(summary.stays.booked, 1);
+  assert.equal(summary.drives.available, 2);
+  assert.equal(summary.total, 4);
+});
+
+test('the apartment and car boards are reachable from the admin panel', async () => {
+  const { readFileSync } = await import('node:fs');
+  const layout = readFileSync(path.join(root, 'src/components/AdminLayout.jsx'), 'utf8');
+  assert.match(layout, /label: 'Catalogue'/, 'inventory gets its own group');
+  assert.match(layout, /path: '\/dashboard\/admin\/apartments'/);
+  assert.match(layout, /path: '\/dashboard\/admin\/cars'/);
+
+  const app = readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
+  for (const route of ['/dashboard/admin/apartments', '/dashboard/admin/cars']) {
+    assert.ok(app.includes(`path="${route}"`), `${route} is routed`);
+  }
+
+  const reminders = readFileSync(path.join(root, 'api/index.js'), 'utf8');
+  assert.match(reminders, /sendBookingReminders/, 'the reminder sweep is dispatched by the API');
+  assert.match(reminders, /catalogueStatus/);
+  assert.match(reminders, /saveCatalogue/);
+
+  const vercel = JSON.parse(readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  assert.ok(Array.isArray(vercel.crons) && vercel.crons.some(entry => entry.path === '/api/sendBookingReminders'), 'a scheduler is configured to run the sweep');
+
+  // The board must not render a timer from a client-supplied clock anchor.
+  const board = readFileSync(path.join(root, 'src/components/admin/InventoryBoard.jsx'), 'utf8');
+  assert.match(board, /useLiveStatus/, 'the board reads live status rather than a static list');
+  assert.doesNotMatch(board, /entities\.Room/, 'inventory is not read through the generic entity client');
+});
+
+test('the apartments board renders the live state and the timer for each room', async () => {
+  const { window, errors } = dom();
+  const now = Date.now();
+  const payload = {
+    generatedAt: new Date(now).toISOString(),
+    items: [
+      {
+        item_type: 'stay', item_id: 'room-1', slug: 'royal-haven', name: 'Royal Haven', location: 'abuja',
+        catalogue_status: 'published', price: 250000, image_url: null, capacity: 6,
+        check_in_time: '14:00:00', check_out_time: '11:00:00',
+        live_status: 'occupied', available_at: new Date(now + 5 * 3600_000).toISOString(),
+        current_booking_id: 'b1', current_reference: 'FL-AAAABBBB', current_guest: 'Ada Obi',
+        current_starts_at: new Date(now - 19 * 3600_000).toISOString(),
+        current_ends_at: new Date(now + 5 * 3600_000).toISOString(),
+      },
+      {
+        item_type: 'stay', item_id: 'room-2', slug: 'luxe-manor', name: 'The Luxe Manor', location: 'abuja',
+        catalogue_status: 'published', price: 400000, image_url: null, capacity: 10,
+        check_in_time: '14:00:00', check_out_time: '11:00:00',
+        live_status: 'booked', next_booking_id: 'b2', next_reference: 'FL-CCCCDDDD', next_guest: 'Bola Ade',
+        next_starts_at: new Date(now + 22 * 3600_000).toISOString(),
+        next_ends_at: new Date(now + 70 * 3600_000).toISOString(),
+      },
+    ],
+    blocks: [],
+  };
+  window.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(payload) });
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import { BrowserRouter } from 'react-router-dom';
+    import AdminApartments from '@/pages/admin/AdminApartments';
+    createRoot(document.getElementById('root')).render(<BrowserRouter><AdminApartments /></BrowserRouter>);
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(400);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const text = window.document.body.textContent;
+  // The board polls while mounted; closing the window stops every timer so the
+  // test process can exit.
+  window.close();
+  assert.match(text, /Royal Haven/, 'the apartment is listed');
+  assert.match(text, /The Luxe Manor/);
+  assert.match(text, /Unavailable/, 'an occupied apartment reads as unavailable');
+  assert.match(text, /Booked/, 'a reserved apartment reads as booked');
+  assert.match(text, /until it is free/, 'the occupied timer counts down to the release');
+  assert.match(text, /until check-in/, 'the booked timer counts down to arrival');
+  assert.match(text, /FL-AAAABBBB/, 'the booking reference is visible to the admin');
+  assert.match(text, /\d+[dhms]/, 'a real countdown is rendered, not a placeholder');
+  assert.match(text, /Available/, 'the summary strip is present');
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+});
+
+test('the extras screen lists what is on offer, retires it, and offers it again', async () => {
+  const { window, errors } = dom();
+  const extras = [
+    { id: 'e1', name: 'Airport pickup', price: 25000, unit: 'per_booking', applies_to: 'both', max_qty: 2, active: true, display_order: 1 },
+    { id: 'e2', name: 'Late checkout', price: 15000, unit: 'per_booking', applies_to: 'stay', max_qty: 1, active: false, display_order: 2 },
+  ];
+  window.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ extras }) });
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import { BrowserRouter } from 'react-router-dom';
+    import AdminExtras from '@/pages/admin/AdminExtras';
+    createRoot(document.getElementById('root')).render(<BrowserRouter><AdminExtras /></BrowserRouter>);
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(400);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const text = window.document.body.textContent;
+  window.close();
+  assert.match(text, /Airport pickup/, 'a live extra is listed with its price');
+  assert.match(text, /25,000/, 'the price is formatted for the operator');
+  assert.match(text, /Late checkout/, 'a retired extra is still visible');
+  assert.match(text, /Restore/, 'a retired extra can be offered again');
+  assert.match(text, /Max quantity|Charged|Available for/, 'the form explains how an extra is priced');
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+});
+
+test('photographs, the month calendar and the quote are wired to the server, not computed locally', async () => {
+  const read = file => readFileSync(path.join(root, file), 'utf8');
+
+  // Photographs go through a signed upload, never a pasted service key.
+  const uploader = read('src/components/admin/ImageUploader.jsx');
+  assert.match(uploader, /catalogueMedia/, 'the uploader asks the API for a signed URL');
+  assert.match(uploader, /uploadToSignedUrl/, 'the file is PUT straight to storage');
+  assert.match(uploader, /10MB|10 \* 1024 \* 1024/, 'the size limit is stated');
+  assert.doesNotMatch(uploader, /SERVICE_ROLE|serviceRole/, 'the browser never holds a service key');
+
+  // The calendar reads one month at a time and hands a drag to the block dialog.
+  const calendar = read('src/components/admin/AvailabilityCalendar.jsx');
+  assert.match(calendar, /catalogueCalendar/);
+  assert.match(calendar, /onBlockRange/);
+  const board = read('src/components/admin/InventoryBoard.jsx');
+  assert.match(board, /AvailabilityCalendar/, 'the board can open a month');
+  assert.match(board, /RatesDialog/, 'the board can open the rate card');
+  assert.match(board, /initialRange/, 'a drag prefills the block dialog');
+
+  // The guest page asks the server for a price instead of multiplying in the browser.
+  const book = read('src/pages/Book.jsx');
+  assert.match(book, /quoteBooking/, 'the booking page is priced by the server');
+  assert.doesNotMatch(book, /const total = subtotal \+ chauffeurFee/, 'the local sum is gone');
+
+  // The counter handover stamps times on the server.
+  const bookings = read('src/pages/admin/AdminBookings.jsx');
+  assert.match(bookings, /checked_in/, 'staff can check a guest in');
+  assert.match(bookings, /'completed'/, 'staff can check a guest out');
+});
+
+test('a guest who follows the emailed link can rate the stay without an account', async () => {
+  const calls = [];
+  const { window, errors } = dom(calls);
+  window.history.replaceState({}, '', '/review?b=11111111-1111-4111-8111-111111111111&t=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  window.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), body: options.body });
+    return { ok: true, status: 201, text: async () => JSON.stringify({ review: { id: 'r1', rating: 4, status: 'pending' } }) };
+  };
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import { BrowserRouter } from 'react-router-dom';
+    import LeaveReview from '@/pages/LeaveReview';
+    const root = createRoot(document.getElementById('root'));
+    root.render(<BrowserRouter><LeaveReview /></BrowserRouter>);
+    globalThis.__unmount = () => root.unmount();
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(300);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const document = window.document;
+  assert.ok(document.querySelector('form'), 'the rating form is shown straight away');
+  assert.match(document.body.textContent, /How was your stay\?/);
+
+  // Four stars, then a sentence: nothing else is asked of the guest.
+  const stars = document.querySelectorAll('[role="radio"]');
+  assert.equal(stars.length, 5, 'a five-star control');
+  stars[3].click();
+  const textarea = document.querySelector('textarea');
+  Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Quiet, spotless, and the view at dawn.');
+  textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await wait(50);
+  document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(200);
+
+  assert.equal(calls.length, 1, 'one request, to the review endpoint');
+  assert.match(calls[0].url, /\/api\/submitStayReview$/);
+  const body = JSON.parse(calls[0].body);
+  assert.equal(body.bookingId, '11111111-1111-4111-8111-111111111111');
+  assert.equal(body.token, 'a'.repeat(43), 'the token from the link is what authorises the write');
+  assert.equal(body.rating, 4);
+  assert.match(body.body, /Quiet, spotless/);
+  assert.match(document.body.textContent, /Thank you/, 'the guest sees confirmation');
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+  window.__unmount();
+  window.close();
+});
+
+test('the review request and its answer are wired end to end', async () => {
+  const read = file => readFileSync(path.join(root, file), 'utf8');
+
+  const migration = read('supabase/migrations/20261227140000_guest_review_requests.sql');
+  assert.match(migration, /reminder_review_sent_at/, 'a stay is asked once');
+  assert.match(migration, /review_token_hash/, 'only the token hash is stored');
+  assert.match(migration, /booking_review_requests_due/, 'the queue lives in the database');
+  assert.match(migration, /unique index/i, 'one review per stay');
+
+  const sweep = read('api/_lib/routes/sendBookingReminders.js');
+  assert.match(sweep, /booking_review_requests_due/);
+  assert.match(sweep, /reviewRequestHtml/, 'the ask goes out from the existing daily sweep');
+  assert.match(sweep, /review_token_hash/, 'the token is written before the email');
+
+  const submit = read('api/_lib/routes/submitStayReview.js');
+  assert.match(submit, /hashGuestToken/, 'the link token is verified against its hash');
+  assert.match(submit, /reminderRecipients/, 'the team is emailed when a guest answers');
+  assert.match(submit, /status: 'pending'/, 'an answer is moderated before it is published');
+
+  const app = read('src/App.jsx');
+  assert.match(app, /path="\/review"/, 'the emailed link has a page');
+
+  const dashboard = read('src/components/admin/ReminderPanel.jsx');
+  assert.match(dashboard, /review: 'Review request'/, 'operators can see the review queue');
+});
+
+test('an administrator can book a room for a customer from the panel', async () => {
+  const calls = [];
+  const { window, errors } = dom(calls);
+  window.fetch = async (url, options = {}) => {
+    const target = String(url);
+    const body = options.body ? JSON.parse(options.body) : {};
+    calls.push({ url: target, body });
+    const reply = data => ({ ok: true, status: 200, text: async () => JSON.stringify(data) });
+    if (target.includes('/api/catalogueStatus')) {
+      return reply({
+        items: [
+          { item_type: 'stay', item_id: 'r1', slug: 'royal-haven', name: 'Royal Haven', price: 250000, catalogue_status: 'published', live_status: 'available', location: 'abuja' },
+          { item_type: 'drive', item_id: 'c1', slug: 'luxurious-style', name: 'Luxurious Style', price: 80000, catalogue_status: 'published', live_status: 'available', location: 'abuja' },
+        ],
+      });
+    }
+    if (target.includes('/api/quoteBooking')) return reply({ quote: { total: 500000, subtotal: 500000, nights: 2, seasonal: false, serviceFee: 0, vat: 0 } });
+    if (target.includes('/api/adminCreateBooking')) {
+      return reply({
+        booking: {
+          id: 'b1', booking_reference: 'FL-AB12CD34', item_name: 'Royal Haven',
+          start_date: body.start_date, end_date: body.end_date, total_amount: 500000, payment_method: 'office', payment_status: 'paid',
+          guest_name: body.guest_name, guest_email: body.guest_email, guest_phone: body.guest_phone,
+          booked_by_name: body.booked_by_name, booked_by_role: 'staff',
+        },
+        paid: true, emailed: true,
+      });
+    }
+    return reply({});
+  };
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import ManualBookingDialog from '@/components/admin/ManualBookingDialog';
+    const root = createRoot(document.getElementById('root'));
+    root.render(<ManualBookingDialog open onClose={() => {}} onCreated={() => { globalThis.__created = true; }} isAdmin />);
+    globalThis.__unmount = () => root.unmount();
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(350);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const document = window.document;
+  const select = document.querySelector('select');
+  assert.ok(select, 'the catalogue is offered');
+  assert.equal(select.options.length, 2, 'only the published Abuja apartment plus the placeholder');
+
+  // The office picks the town first: Uyo must not offer an Abuja listing.
+  const clickCity = async label => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === label);
+    assert.ok(button, `the ${label} toggle is offered`);
+    button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(150);
+  };
+
+  await clickCity('Uyo');
+  assert.equal(document.querySelector('select').options.length, 1, 'Uyo offers only its own listings, and it has none');
+  assert.match(document.body.textContent, /Nothing published in Uyo/);
+
+  await clickCity('Abuja');
+  const abuja = document.querySelector('select');
+  assert.equal(abuja.options.length, 2, 'Abuja comes back with its own apartment');
+
+  Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(abuja, 'royal-haven');
+  abuja.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await wait(400);
+
+  assert.match(document.body.textContent, /500,000/, 'the server quote is shown before anything is written');
+
+  setInput(window, document.querySelector('[aria-label="Booked by"]'), 'Ada Obi');
+  setInput(window, document.querySelector('[aria-label="Guest name"]'), 'Walk-in Guest');
+  setInput(window, document.querySelector('[aria-label="Guest phone"]'), '08011112222');
+  setInput(window, document.querySelector('[aria-label="Guest email"]'), 'desk@example.com');
+  await wait(50);
+
+  document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(250);
+
+  const created = calls.filter(call => call.url.includes('/api/adminCreateBooking'));
+  assert.equal(created.length, 1, 'one booking request');
+  assert.equal(created[0].body.item_id, 'royal-haven');
+  assert.equal(created[0].body.guest_name, 'Walk-in Guest');
+  assert.equal(created[0].body.guest_email, 'desk@example.com');
+  assert.equal(created[0].body.payment_received, true, 'the desk received the money');
+  assert.equal(created[0].body.booking_type, 'stay');
+  assert.equal(created[0].body.booked_by_name, 'Ada Obi', 'the person who took the booking travels with it');
+  assert.equal(window.__created, true, 'the bookings screen is told to refresh');
+  assert.match(document.body.textContent, /FL-AB12CD34/, 'the reference is shown for the operator to read out');
+  assert.match(document.body.textContent, /Booked and paid/);
+  // The summary names the client and the staff member who took it.
+  assert.match(document.body.textContent, /Client/);
+  assert.match(document.body.textContent, /Walk-in Guest/);
+  assert.match(document.body.textContent, /Booked by/);
+  assert.match(document.body.textContent, /Ada Obi/);
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+  window.__unmount();
+  window.close();
+});
+
+test('the manual booking button is wired to the office booking route', async () => {
+  const read = file => readFileSync(path.join(root, file), 'utf8');
+
+  const screen = read('src/pages/admin/AdminBookings.jsx');
+  assert.match(screen, /ManualBookingDialog/, 'the bookings screen hosts the dialog');
+  assert.match(screen, /New booking/, 'there is a button for it');
+  assert.match(screen, /office: 'Office \/ cash'/, 'a desk booking is labelled honestly in the details');
+
+  const dialog = read('src/components/admin/ManualBookingDialog.jsx');
+  assert.match(dialog, /adminCreateBooking/, 'the dialog writes through the staff-only route');
+  assert.match(dialog, /quoteBooking/, 'the price comes from the server, not the form');
+  assert.match(dialog, /payment_received/, 'the operator decides whether the money was taken');
+  assert.match(dialog, /booked_by_name/, 'the person who took the booking is recorded, not just the client');
+  assert.match(dialog, /aria-label="Booked by"/, 'the desk is asked for its name');
+  assert.match(screen, /Booked by/, 'the bookings summary shows who took it');
+
+  const route = read('api/_lib/routes/adminCreateBooking.js');
+  assert.match(route, /actor\.privileged/, 'only staff can use it');
+  assert.match(route, /actor\.isAdmin/, 'recording a payment needs an administrator');
+  assert.match(route, /createBookingRecord/, 'it reuses the public booking path rather than a second one');
+  assert.match(route, /sendBookingEmail/, 'a paid booking is confirmed to the guest');
 });

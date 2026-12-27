@@ -4,6 +4,11 @@ import { enforceRateLimit } from '../rateLimit.js';
 import { createBookingRecord } from '../bookings.js';
 import { auditRequest, redactChanges } from '../audit.js';
 
+// Inventory rows are written only through the catalogue endpoint, where every
+// column is allowlisted and every change is audited. Pointing callers at it is
+// friendlier than silently accepting a write the endpoint would reject.
+const INVENTORY_ONLY = 'Apartments and vehicles are managed through the inventory endpoint.';
+
 const tables = { Booking: 'bookings', ContactMessage: 'contact_messages', Room: 'rooms', Car: 'cars', Review: 'reviews', User: 'profiles' };
 const toDb = data => Object.fromEntries(Object.entries(data || {}).map(([key, value]) => [key === 'created_date' ? 'created_at' : key === 'updated_date' ? 'updated_at' : key === 'order' ? 'display_order' : key, value]));
 const fromDb = row => row && Object.fromEntries(Object.entries(row).map(([key, value]) => [key === 'created_at' ? 'created_date' : key === 'updated_at' ? 'updated_date' : key === 'display_order' ? 'order' : key, value]));
@@ -54,7 +59,7 @@ export default async function handler(req, res) {
         }
       }
       if (entity === 'Review' && !actor.privileged) filters = { ...filters, status: 'approved' };
-      if (['Room', 'Car'].includes(entity) && !actor.privileged) filters = { ...filters, active: true };
+      if (['Room', 'Car'].includes(entity) && !actor.privileged) filters = { ...filters, active: true, status: 'published' };
       // A city's catalog is a filtered read of the same table.
       if (['Room', 'Car'].includes(entity)) filters = { ...filters, location: String(filters.location || 'abuja') };
       let request = client.from(table).select('*');
@@ -109,6 +114,7 @@ export default async function handler(req, res) {
         return res.json(fromDb(result.data));
       }
       if (!actor.isAdmin) throw new ApiError(403, 'Administrator access required.', 'forbidden');
+      if (['Room', 'Car'].includes(entity)) throw new ApiError(400, INVENTORY_ONLY);
       const records = (action === 'bulkCreate' ? data : [data]).map(toDb);
       const result = await client.from(table).insert(records).select();
       if (result.error) throw new ApiError(503, 'Records could not be created.');
@@ -117,12 +123,24 @@ export default async function handler(req, res) {
 
     if (action === 'update') {
       if (!actor.privileged) throw new ApiError(403, 'Staff access required. Guests must use the receipt or payment verification flow.', 'forbidden');
-      if (['Room', 'Car'].includes(entity) && !actor.isAdmin) throw new ApiError(403, 'Administrator access required.', 'forbidden');
+      if (['Room', 'Car'].includes(entity)) {
+        if (!actor.isAdmin) throw new ApiError(403, 'Administrator access required.', 'forbidden');
+        throw new ApiError(400, INVENTORY_ONLY);
+      }
       let changes = toDb(data);
       if (entity === 'Booking') {
         const { data: existing } = await client.from(table).select('*').eq('id', id).single();
         if (!existing) throw new ApiError(404, 'Booking not found.');
         changes = clean(changes, BOOKING_STAFF_FIELDS);
+        // Check-in and check-out are stamped by the server, never supplied by
+        // the browser, so the timeline on an apartment cannot be edited from
+        // the outside.
+        if (changes.booking_status && changes.booking_status !== existing.booking_status) {
+          const now = new Date().toISOString();
+          if (changes.booking_status === 'checked_in' && !existing.checked_in_at) changes.checked_in_at = now;
+          if (changes.booking_status === 'completed' && !existing.checked_out_at) changes.checked_out_at = now;
+          if (changes.booking_status === 'cancelled') changes.hold_expires_at = null;
+        }
         if (changes.payment_status === 'paid') {
           if (existing.payment_method === 'paystack' && !actor.isAdmin) throw new ApiError(403, 'Card payments must be verified by Paystack.', 'forbidden');
           changes.payment_verified_at = new Date().toISOString();
@@ -150,6 +168,7 @@ export default async function handler(req, res) {
 
     if (action === 'delete') {
       if (!actor.isAdmin) throw new ApiError(403, 'Administrator access required.', 'forbidden');
+      if (['Room', 'Car'].includes(entity)) throw new ApiError(400, INVENTORY_ONLY);
       const result = await client.from(table).delete().eq('id', id);
       if (result.error) throw new ApiError(503, 'Record could not be deleted.');
       await auditRequest(req, { actor, action: 'delete', entity, entityId: id, summary: `Deleted ${entity}` });

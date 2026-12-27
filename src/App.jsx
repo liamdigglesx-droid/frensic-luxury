@@ -19,6 +19,7 @@ const Rooms = lazy(() => import('./pages/Rooms'));
 const Cars = lazy(() => import('./pages/Cars'));
 const Book = lazy(() => import('./pages/Book'));
 const Reviews = lazy(() => import('./pages/Reviews'));
+const LeaveReview = lazy(() => import('./pages/LeaveReview'));
 const Contact = lazy(() => import('./pages/Contact'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const MyBookings = lazy(() => import('./pages/MyBookings'));
@@ -26,6 +27,9 @@ const AdminLayout = lazy(() => import('./components/AdminLayout'));
 const AdminAccessRoute = lazy(() => import('./components/AdminAccessRoute'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminBookings = lazy(() => import('./pages/admin/AdminBookings'));
+const AdminApartments = lazy(() => import('./pages/admin/AdminApartments'));
+const AdminCars = lazy(() => import('./pages/admin/AdminCars'));
+const AdminExtras = lazy(() => import('./pages/admin/AdminExtras'));
 const AdminMessages = lazy(() => import('./pages/admin/AdminMessages'));
 const AdminNotifications = lazy(() => import('./pages/admin/AdminNotifications'));
 const AdminStaff = lazy(() => import('./pages/admin/AdminStaff'));
@@ -69,6 +73,9 @@ const AuthenticatedApp = () => {
         <Route path="/cars" element={<Cars />} />
         <Route path="/book" element={<Book />} />
         <Route path="/reviews" element={<Reviews />} />
+        {/* The link in the post-stay email. No login and no location gate: the
+            token in the URL is the credential, and the server checks it. */}
+        <Route path="/review" element={<LeaveReview />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/my-bookings" element={<MyBookings />} />
@@ -86,6 +93,9 @@ const AuthenticatedApp = () => {
       <Route element={<AdminAccessRoute />}>
         <Route element={<AdminLayout />}>
           <Route path="/dashboard/admin" element={<AdminDashboard />} />
+          <Route path="/dashboard/admin/apartments" element={<AdminApartments />} />
+          <Route path="/dashboard/admin/cars" element={<AdminCars />} />
+          <Route path="/dashboard/admin/extras" element={<AdminExtras />} />
           <Route path="/dashboard/admin/bookings" element={<AdminBookings />} />
           <Route path="/dashboard/admin/messages" element={<AdminMessages />} />
           <Route path="/dashboard/admin/notifications" element={<AdminNotifications />} />

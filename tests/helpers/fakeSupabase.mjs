@@ -54,7 +54,7 @@ export function createFakeClient(store) {
         const user = store.usersByToken?.[token];
         return { data: { user: user || null }, error: user ? null : new Error('invalid token') };
       },
-      admin: { async listUsers() { return { data: { users: [] }, error: null }; } },
+      admin: { async listUsers() { return { data: { users: store.authUsers || [] }, error: null }; } },
     },
     storage: {
       from() {
@@ -97,6 +97,92 @@ export function createFakeClient(store) {
         };
       }
       if (name === 'booking_stats') return { data: { totalRevenue: 0, paidCount: 0, pendingCount: 0, stayCount: 0, driveCount: 0, monthly: [] }, error: null };
+      // Mirrors public.catalogue_live_status closely enough for route-level
+      // tests. The real derivation is covered against Postgres in
+      // database.test.mjs; here it only has to answer the same shape.
+      if (name === 'catalogue_live_status') {
+        const at = args?.p_now ? new Date(args.p_now).getTime() : Date.now();
+        const today = new Date(at).toISOString().slice(0, 10);
+        const live = (store.bookings || []).filter(row => row.booking_status !== 'cancelled' && (
+          row.payment_status === 'paid'
+          || (row.payment_status === 'pending' && row.hold_expires_at && Date.parse(row.hold_expires_at) > at && row.transfer_status !== 'expired')
+        ));
+        const catalogue = [
+          ...(store.rooms || []).map(row => ({ row, item_type: 'stay', price: row.price_per_night, capacity: row.max_guests })),
+          ...(store.cars || []).map(row => ({ row, item_type: 'drive', price: row.price_per_day, capacity: row.seats })),
+        ];
+        const items = catalogue
+          .filter(({ row }) => !args?.p_location || row.location === args.p_location)
+          .map(({ row, item_type, price, capacity }) => {
+            const mine = live.filter(booking => booking.item_id === row.slug || booking.item_id === row.id);
+            const current = mine.find(booking => Date.parse(booking.starts_at) <= at && Date.parse(booking.ends_at) > at) || null;
+            const next = mine.filter(booking => Date.parse(booking.starts_at) > at)
+              .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))[0] || null;
+            const block = (store.catalogue_blocks || []).find(entry => entry.item_id === row.slug && entry.starts_on <= today && entry.ends_on >= today);
+            const live_status = row.status !== 'published' || row.active !== true
+              ? 'inactive'
+              : block ? 'blocked' : current ? 'occupied' : next ? 'booked' : 'available';
+            return {
+              item_type, item_id: row.id, slug: row.slug, name: row.name, location: row.location,
+              catalogue_status: row.status || 'published', price, image_url: row.image_url, capacity,
+              check_in_time: row.check_in_time || '14:00', check_out_time: row.check_out_time || '11:00',
+              live_status,
+              available_at: current ? current.ends_at : block ? `${block.ends_on}T13:00:00.000Z` : null,
+              current_booking_id: current?.id || null, current_reference: current?.booking_reference || null,
+              current_guest: current?.guest_name || null, current_email: current?.guest_email || null,
+              current_starts_at: current?.starts_at || null, current_ends_at: current?.ends_at || null,
+              current_checked_in_at: current?.checked_in_at || null,
+              next_booking_id: next?.id || null, next_reference: next?.booking_reference || null,
+              next_guest: next?.guest_name || null, next_starts_at: next?.starts_at || null,
+              next_ends_at: next?.ends_at || null,
+              block_reason: block?.reason || null, block_ends_on: block?.ends_on || null,
+            };
+          });
+        return { data: items, error: null };
+      }
+      // Mirrors public.booking_review_requests_due: a paid stay that ended
+      // between 30 hours and 21 days ago, never asked, never answered.
+      if (name === 'booking_review_requests_due') {
+        const at = args?.p_now ? Date.parse(args.p_now) : Date.now();
+        const rows = (store.bookings || []).filter(booking => booking.payment_status === 'paid'
+          && booking.booking_status !== 'cancelled'
+          && booking.guest_email
+          && booking.ends_at
+          && !booking.reminder_review_sent_at
+          && Date.parse(booking.ends_at) <= at - 30 * 3600_000
+          && Date.parse(booking.ends_at) > at - 21 * 86400_000
+          && !(store.reviews || []).some(review => review.booking_id === booking.id));
+        return {
+          data: rows.map(booking => ({
+            booking_id: booking.id,
+            due_at: booking.ends_at,
+            guest_email: booking.guest_email,
+            guest_name: booking.guest_name,
+            item_name: booking.item_name,
+            booking_reference: booking.booking_reference,
+          })),
+          error: null,
+        };
+      }
+      if (name === 'booking_reminders_due') {
+        const at = args?.p_now ? new Date(args.p_now).getTime() : Date.now();
+        const rows = [];
+        for (const booking of store.bookings || []) {
+          if (booking.payment_status !== 'paid') continue;
+          const starts = Date.parse(booking.starts_at || 0);
+          const ends = Date.parse(booking.ends_at || 0);
+          if (!booking.reminder_checkin_24h_sent_at && starts > at && starts <= at + 24 * 3600_000) {
+            rows.push({ booking_id: booking.id, reminder_kind: 'checkin_24h', due_at: booking.starts_at, guest_email: booking.guest_email, guest_name: booking.guest_name, item_name: booking.item_name, booking_reference: booking.booking_reference });
+          }
+          if (!booking.reminder_checkin_2h_sent_at && starts > at && starts <= at + 2 * 3600_000) {
+            rows.push({ booking_id: booking.id, reminder_kind: 'checkin_2h', due_at: booking.starts_at, guest_email: booking.guest_email, guest_name: booking.guest_name, item_name: booking.item_name, booking_reference: booking.booking_reference });
+          }
+          if (!booking.reminder_checkout_sent_at && ends <= at && ends > at - 7 * 86400_000 && ['confirmed', 'checked_in'].includes(booking.booking_status)) {
+            rows.push({ booking_id: booking.id, reminder_kind: 'checkout', due_at: booking.ends_at, guest_email: booking.guest_email, guest_name: booking.guest_name, item_name: booking.item_name, booking_reference: booking.booking_reference });
+          }
+        }
+        return { data: rows, error: null };
+      }
       return { data: null, error: null };
     },
   };

@@ -1,7 +1,11 @@
 import { Download } from 'lucide-react';
+import { bookingCity, cityLabel } from '@/lib/cities';
 
+// A column is a field name, or a function when the value has to be derived —
+// the city, for instance, comes from the apartment rather than the booking.
 const columns = [
-  ['Customer', 'guest_name'], ['Email', 'guest_email'], ['Phone', 'guest_phone'],
+  ['City', (booking, cityIndex) => cityLabel(bookingCity(booking, cityIndex))],
+  ['Customer', 'guest_name'], ['Email', 'guest_email'], ['Phone', 'guest_phone'], ['Booked By', 'booked_by_name'],
   ['Type', 'booking_type'], ['Room / Car', 'item_name'], ['Check-in / Pick-up', 'start_date'],
   ['Check-out / Return', 'end_date'], ['Guests', 'guests_count'], ['Duration', 'nights_or_days'],
   ['Unit Price', 'unit_price'], ['Total Amount', 'total_amount'], ['Booking Status', 'booking_status'],
@@ -11,9 +15,10 @@ const columns = [
 
 const clean = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
 
-export default function BookingsExcelExport({ bookings }) {
+export default function BookingsExcelExport({ bookings, cityIndex = {} }) {
   const download = () => {
-    const rows = [columns.map(([label]) => clean(label)).join(','), ...bookings.map(booking => columns.map(([, field]) => clean(booking[field])).join(','))];
+    const value = (booking, field) => (typeof field === 'function' ? field(booking, cityIndex) : booking[field]);
+    const rows = [columns.map(([label]) => clean(label)).join(','), ...bookings.map(booking => columns.map(([, field]) => clean(value(booking, field))).join(','))];
     const blob = new Blob(['\uFEFF', rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

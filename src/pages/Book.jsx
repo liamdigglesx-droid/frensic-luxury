@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -28,6 +28,10 @@ export default function Book() {
   const [endDate, setEndDate] = useState(urlParams.get('end') || '');
   const [guests, setGuests] = useState(Number(urlParams.get('guests')) || 2);
   const [chauffeur, setChauffeur] = useState(false);
+  const [chosenExtras, setChosenExtras] = useState({});
+  const [quote, setQuote] = useState(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [extrasCatalogue, setExtrasCatalogue] = useState([]);
   const [guestInfo, setGuestInfo] = useState({ name: '', email: '', phone: '', requests: '' });
   const [loading, setLoading] = useState(false);
   const [paymentError, setPaymentError] = useState('');
@@ -48,11 +52,71 @@ export default function Book() {
     ? Math.max(1, Math.ceil((Number(new Date(endDate)) - Number(new Date(startDate))) / 86400000))
     : 1;
   const unitPrice = type === 'stay' ? selectedItem?.price_per_night : selectedItem?.price_per_day;
-  const chauffeurFee = chauffeur ? 30000 * nights : 0;
-  const subtotal = (unitPrice || 0) * nights;
-  const total = subtotal + chauffeurFee;
+  // The fee is whatever the office set for this vehicle; the constant is only
+  // the fallback for a car that predates the pricing form, so the guest is never
+  // quoted one figure and charged another.
+  const chauffeurRate = Number(selectedItem?.chauffeur_fee) > 0 ? Number(selectedItem.chauffeur_fee) : 30000;
+  const chauffeurFee = chauffeur ? chauffeurRate * nights : 0;
+  const minimumNights = Math.max(1, Number(type === 'stay' ? selectedItem?.min_nights : selectedItem?.min_days) || 1);
+  // The server owns the price: seasonal rates, cleaning and delivery fees, the
+  // service fee and VAT are all resolved there. The local sum is only the bridge
+  // shown for the instant between choosing dates and the quote arriving.
+  const localSubtotal = (unitPrice || 0) * nights + chauffeurFee;
+  const quoteMatches = Boolean(quote && quote.startDate === startDate && quote.endDate === endDate);
+  const total = quoteMatches ? quote.total : localSubtotal;
+  const selectedExtras = Object.entries(chosenExtras)
+    .map(([id, qty]) => ({ id, qty: Number(qty) || 0 }))
+    .filter(entry => entry.qty > 0);
+  const priceRows = quoteMatches
+    ? [
+        ...quote.lineItems,
+        ...(Number(quote.serviceFee) > 0 ? [{ label: `Service fee (${quote.serviceFeePct}%)`, amount: quote.serviceFee }] : []),
+        ...(Number(quote.vat) > 0 ? [{ label: `VAT (${quote.vatPct}%)`, amount: quote.vat }] : []),
+      ]
+    : [
+        { label: `${nights} ${type === 'stay' ? 'nights' : 'days'} × ₦${Number(unitPrice || 0).toLocaleString('en-NG')}`, amount: (unitPrice || 0) * nights },
+        ...(chauffeurFee > 0 ? [{ label: 'Chauffeur Service', amount: chauffeurFee }] : []),
+      ];
+  useEffect(() => {
+    if (!isSupabaseConfigured || !selectedItem || !startDate || !endDate) {
+      setQuote(null);
+      setQuoteError('');
+      return undefined;
+    }
+    if (!(new Date(endDate) > new Date(startDate))) {
+      setQuote(null);
+      setQuoteError('');
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await base44.functions.invoke('quoteBooking', {
+          booking_type: type,
+          item_id: selectedItem.id,
+          start_date: startDate,
+          end_date: endDate,
+          guests_count: guests,
+          chauffeur,
+          extras: Object.entries(chosenExtras).map(([id, qty]) => ({ id, qty: Number(qty) || 0 })).filter(entry => entry.qty > 0),
+        });
+        if (cancelled) return;
+        setQuote(data?.quote || null);
+        setExtrasCatalogue(Array.isArray(data?.extras) ? data.extras : []);
+        setQuoteError('');
+      } catch (err) {
+        if (cancelled) return;
+        setQuote(null);
+        setQuoteError(err?.message || 'A price for these dates could not be calculated.');
+      }
+    }, 250);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [type, selectedItem, startDate, endDate, guests, chauffeur, chosenExtras]);
+
   const canProceedStep1 = Boolean(site?.bookable && selectedItem && (type === 'stay' ? selectedRoom : selectedCar));
-  const canProceedStep2 = Boolean(selectedItem && startDate && endDate && new Date(endDate) > new Date(startDate));
+  // The shortest bookable period is one night (24 hours), or the item's own
+  // minimum when the office has set a longer one.
+  const canProceedStep2 = Boolean(selectedItem && startDate && endDate && new Date(endDate) > new Date(startDate) && nights >= minimumNights);
   const canProceedStep3 = guestInfo.name && guestInfo.email && guestInfo.phone;
   const createPendingBooking = (paymentMethod, additionalData = {}) => {
     if (!site?.bookable) throw new Error('Pick a location first before booking.');
@@ -68,6 +132,7 @@ export default function Book() {
       guest_phone: guestInfo.phone,
       guests_count: guests,
       chauffeur,
+      extras: selectedExtras,
       special_requests: guestInfo.requests,
       nights_or_days: nights,
       unit_price: unitPrice,
@@ -84,6 +149,7 @@ export default function Book() {
       return;
     }
     if (!canProceedStep2 || availabilityChecking) return;
+    if (quoteError) { setAvailabilityError(quoteError); return; }
     setAvailabilityError('');
     if (!isSupabaseConfigured) { setStep(3); return; }
     setAvailabilityChecking(true);
@@ -354,23 +420,76 @@ export default function Book() {
                           onChange={e => setChauffeur(e.target.checked)}
                           className="w-4 h-4 accent-yellow-500"
                         />
-                        <span className="text-sm" style={{ color: '#aaaaaa' }}>Add Chauffeur Service (+₦30,000/day)</span>
+                        <span className="text-sm" style={{ color: '#aaaaaa' }}>Add Chauffeur Service (+₦{chauffeurRate.toLocaleString()}/day)</span>
                       </label>
                     )}
                   </div>
+                  {extrasCatalogue.length > 0 && (
+                    <div className="mb-6">
+                      <div className="text-xs tracking-widest uppercase mb-3" style={{ color: '#C9A84C' }}>{type === 'stay' ? 'Add to your stay' : 'Add to your drive'}</div>
+                      <div className="space-y-2">
+                        {extrasCatalogue.map(extra => {
+                          const qty = Number(chosenExtras[extra.id]) || 0;
+                          const suffix = extra.unit === 'per_night' ? (type === 'stay' ? ' / night' : ' / day') : '';
+                          return (
+                            <div key={extra.id} className="flex items-center justify-between gap-3 px-4 py-3" style={{ border: `1px solid ${qty > 0 ? 'rgba(201,168,76,0.4)' : 'rgba(255,255,255,0.08)'}` }}>
+                              <div className="min-w-0">
+                                <div className="text-sm" style={{ color: '#F9F9F9' }}>{extra.name}</div>
+                                <div className="text-[11px]" style={{ color: '#888' }}>
+                                  ₦{Number(extra.price || 0).toLocaleString('en-NG')}{suffix}{extra.description ? ` · ${extra.description}` : ''}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setChosenExtras(current => {
+                                    const next = Math.max(0, (Number(current[extra.id]) || 0) - 1);
+                                    const copy = { ...current };
+                                    if (next === 0) delete copy[extra.id]; else copy[extra.id] = next;
+                                    return copy;
+                                  })}
+                                  className="w-8 h-8 disabled:opacity-30"
+                                  style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ccc' }}
+                                  disabled={qty === 0}
+                                  aria-label={`Fewer ${extra.name}`}
+                                >−</button>
+                                <span className="w-6 text-center text-sm" style={{ color: qty > 0 ? '#C9A84C' : '#666' }}>{qty}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setChosenExtras(current => ({ ...current, [extra.id]: Math.min(Number(extra.maxQty) || 1, (Number(current[extra.id]) || 0) + 1) }))}
+                                  className="w-8 h-8 disabled:opacity-30"
+                                  style={{ border: '1px solid rgba(255,255,255,0.12)', color: '#ccc' }}
+                                  disabled={qty >= (Number(extra.maxQty) || 1)}
+                                  aria-label={`More ${extra.name}`}
+                                >+</button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                  {quoteError && startDate && endDate && canProceedStep2 && (
+                    <p className="text-xs mb-6" style={{ color: '#f87171' }}>{quoteError}</p>
+                  )}
+                  {startDate && endDate && nights < minimumNights && (
+                    <p className="text-xs mb-6" style={{ color: '#f87171' }}>
+                      This option needs at least {minimumNights} {type === 'stay' ? 'nights' : 'days'} — one night is 24 hours.
+                    </p>
+                  )}
                   {startDate && endDate && canProceedStep2 && (
                     <div className="p-5 mb-8" style={{ backgroundColor: 'rgba(201,168,76,0.07)', border: '1px solid rgba(201,168,76,0.2)' }}>
                       <div className="text-xs tracking-widest uppercase mb-3" style={{ color: '#C9A84C' }}>Booking Summary</div>
                       <div className="flex justify-between text-sm mb-2" style={{ color: '#aaaaaa' }}>
                         <span>{selectedItem?.name}</span>
-                        <span>₦{unitPrice?.toLocaleString()} × {nights} {type === 'stay' ? 'nights' : 'days'}</span>
+                        <span>{nights} {type === 'stay' ? 'nights' : 'days'}</span>
                       </div>
-                      {chauffeur && (
-                        <div className="flex justify-between text-sm mb-2" style={{ color: '#aaaaaa' }}>
-                          <span>Chauffeur Service</span>
-                          <span>₦{(chauffeurFee).toLocaleString()}</span>
+                      {priceRows.map(row => (
+                        <div key={`${row.label}-${row.amount}`} className="flex justify-between text-sm mb-2" style={{ color: '#aaaaaa' }}>
+                          <span>{row.label}</span>
+                          <span>₦{Number(row.amount || 0).toLocaleString('en-NG')}</span>
                         </div>
-                      )}
+                      ))}
                       <div className="flex justify-between font-serif text-lg mt-3 pt-3" style={{ borderTop: '1px solid rgba(201,168,76,0.2)', color: '#F9F9F9' }}>
                         <span>Total</span>
                         <span>₦{total.toLocaleString()}</span>
@@ -489,16 +608,12 @@ export default function Book() {
                       </div>
                     ))}
                     <div className="mt-4 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                      <div className="flex justify-between text-sm mb-2" style={{ color: '#aaaaaa' }}>
-                        <span>Subtotal ({nights} {type === 'stay' ? 'nights' : 'days'})</span>
-                        <span>₦{subtotal.toLocaleString()}</span>
-                      </div>
-                      {chauffeur && (
-                        <div className="flex justify-between text-sm mb-2" style={{ color: '#aaaaaa' }}>
-                          <span>Chauffeur Service</span>
-                          <span>₦{chauffeurFee.toLocaleString()}</span>
+                      {priceRows.map(row => (
+                        <div key={`${row.label}-${row.amount}`} className="flex justify-between text-sm mb-2" style={{ color: '#aaaaaa' }}>
+                          <span>{row.label}</span>
+                          <span>₦{Number(row.amount || 0).toLocaleString('en-NG')}</span>
                         </div>
-                      )}
+                      ))}
                       <div className="flex justify-between font-serif text-2xl mt-3 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', color: '#F9F9F9' }}>
                         <span>Total</span>
                         <span>₦{total.toLocaleString()}</span>
