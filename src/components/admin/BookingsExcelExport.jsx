@@ -5,7 +5,7 @@ import { bookingCity, cityLabel } from '@/lib/cities';
 // the city, for instance, comes from the apartment rather than the booking.
 const columns = [
   ['City', (booking, cityIndex) => cityLabel(bookingCity(booking, cityIndex))],
-  ['Customer', 'guest_name'], ['Email', 'guest_email'], ['Phone', 'guest_phone'],
+  ['Customer', 'guest_name'], ['Email', 'guest_email'], ['Phone', 'guest_phone'], ['Booked By', 'booked_by_name'],
   ['Type', 'booking_type'], ['Room / Car', 'item_name'], ['Check-in / Pick-up', 'start_date'],
   ['Check-out / Return', 'end_date'], ['Guests', 'guests_count'], ['Duration', 'nights_or_days'],
   ['Unit Price', 'unit_price'], ['Total Amount', 'total_amount'], ['Booking Status', 'booking_status'],

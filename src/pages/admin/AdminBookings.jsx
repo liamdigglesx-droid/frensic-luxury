@@ -351,6 +351,10 @@ export default function AdminBookings() {
                           <td colSpan={6} className="px-5 py-4" style={{ backgroundColor: '#0d0d0d' }}>
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                               {[
+                                ['Client', `${b.guest_name || '—'}${b.guest_email ? ` · ${b.guest_email}` : ''}`],
+                                ['Booked by', b.booked_by_name
+                                  ? `${b.booked_by_name}${b.booked_by_role ? ` (${b.booked_by_role === 'admin' ? 'Administrator' : 'Staff'})` : ''}`
+                                  : (b.booked_by_email || 'Website / guest')],
                                 ['Phone', b.guest_phone],
                                 ['Guests', b.guests_count],
                                 ['Duration', `${b.nights_or_days} ${b.booking_type === 'stay' ? 'nights' : 'days'}`],

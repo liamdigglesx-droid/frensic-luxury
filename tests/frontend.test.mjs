@@ -1458,6 +1458,8 @@ test('an administrator can book a room for a customer from the panel', async () 
         booking: {
           id: 'b1', booking_reference: 'FL-AB12CD34', item_name: 'Royal Haven',
           start_date: body.start_date, end_date: body.end_date, total_amount: 500000, payment_method: 'office', payment_status: 'paid',
+          guest_name: body.guest_name, guest_email: body.guest_email, guest_phone: body.guest_phone,
+          booked_by_name: body.booked_by_name, booked_by_role: 'staff',
         },
         paid: true, emailed: true,
       });
@@ -1507,6 +1509,7 @@ test('an administrator can book a room for a customer from the panel', async () 
 
   assert.match(document.body.textContent, /500,000/, 'the server quote is shown before anything is written');
 
+  setInput(window, document.querySelector('[aria-label="Booked by"]'), 'Ada Obi');
   setInput(window, document.querySelector('[aria-label="Guest name"]'), 'Walk-in Guest');
   setInput(window, document.querySelector('[aria-label="Guest phone"]'), '08011112222');
   setInput(window, document.querySelector('[aria-label="Guest email"]'), 'desk@example.com');
@@ -1522,9 +1525,15 @@ test('an administrator can book a room for a customer from the panel', async () 
   assert.equal(created[0].body.guest_email, 'desk@example.com');
   assert.equal(created[0].body.payment_received, true, 'the desk received the money');
   assert.equal(created[0].body.booking_type, 'stay');
+  assert.equal(created[0].body.booked_by_name, 'Ada Obi', 'the person who took the booking travels with it');
   assert.equal(window.__created, true, 'the bookings screen is told to refresh');
   assert.match(document.body.textContent, /FL-AB12CD34/, 'the reference is shown for the operator to read out');
   assert.match(document.body.textContent, /Booked and paid/);
+  // The summary names the client and the staff member who took it.
+  assert.match(document.body.textContent, /Client/);
+  assert.match(document.body.textContent, /Walk-in Guest/);
+  assert.match(document.body.textContent, /Booked by/);
+  assert.match(document.body.textContent, /Ada Obi/);
   assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
   window.__unmount();
   window.close();
@@ -1542,6 +1551,9 @@ test('the manual booking button is wired to the office booking route', async () 
   assert.match(dialog, /adminCreateBooking/, 'the dialog writes through the staff-only route');
   assert.match(dialog, /quoteBooking/, 'the price comes from the server, not the form');
   assert.match(dialog, /payment_received/, 'the operator decides whether the money was taken');
+  assert.match(dialog, /booked_by_name/, 'the person who took the booking is recorded, not just the client');
+  assert.match(dialog, /aria-label="Booked by"/, 'the desk is asked for its name');
+  assert.match(screen, /Booked by/, 'the bookings summary shows who took it');
 
   const route = read('api/_lib/routes/adminCreateBooking.js');
   assert.match(route, /actor\.privileged/, 'only staff can use it');

@@ -21,6 +21,16 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' 
 const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const nightsBetween = (start, end) => (start && end ? Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) : 0);
 
+// The same person usually takes the next booking too, so the desk is asked for
+// its name once per browser and it is filled in from then on.
+const REMEMBERED_BY = 'frensic.bookedBy';
+const rememberedBy = () => {
+  try { return localStorage.getItem(REMEMBERED_BY) || ''; } catch { return ''; }
+};
+const rememberBy = name => {
+  try { localStorage.setItem(REMEMBERED_BY, name); } catch { /* private mode: the field is simply empty next time */ }
+};
+
 /**
  * The button the front desk has been missing: take a booking on someone's
  * behalf.
@@ -42,6 +52,7 @@ export default function ManualBookingDialog({ open, onClose, onCreated, isAdmin 
   const [guests, setGuests] = useState('2');
   const [chauffeur, setChauffeur] = useState(false);
   const [guest, setGuest] = useState({ name: '', email: '', phone: '', notes: '' });
+  const [bookedBy, setBookedBy] = useState('');
   const [paid, setPaid] = useState(true);
   const [quote, setQuote] = useState(null);
   const [quoteError, setQuoteError] = useState('');
@@ -58,6 +69,7 @@ export default function ManualBookingDialog({ open, onClose, onCreated, isAdmin 
     setGuests('2');
     setChauffeur(false);
     setGuest({ name: '', email: '', phone: '', notes: '' });
+    setBookedBy(rememberedBy());
     setPaid(true);
     setQuote(null);
     setQuoteError('');
@@ -130,6 +142,7 @@ export default function ManualBookingDialog({ open, onClose, onCreated, isAdmin 
     if (!item) { setError('Choose the apartment or car being booked.'); return; }
     if (nights < 1) { setError('The end date must be after the start date — one night is the minimum.'); return; }
     if (!guest.name.trim() || !guest.email.trim() || !guest.phone.trim()) { setError('Name, email and phone are all needed: they are what the reminder emails use.'); return; }
+    if (!bookedBy.trim()) { setError('Type your name: the summary records who took this booking.'); return; }
     if (quoteError) { setError(quoteError); return; }
 
     setSubmitting(true);
@@ -145,9 +158,11 @@ export default function ManualBookingDialog({ open, onClose, onCreated, isAdmin 
         guest_email: guest.email,
         guest_phone: guest.phone,
         special_requests: guest.notes,
+        booked_by_name: bookedBy.trim(),
         payment_received: isAdmin ? paid : false,
       });
       const booking = response?.data?.booking || null;
+      rememberBy(bookedBy.trim());
       setCreated({ booking, emailed: Boolean(response?.data?.emailed), paid: Boolean(response?.data?.paid) });
       onCreated?.(booking);
     } catch (err) {
@@ -187,9 +202,27 @@ export default function ManualBookingDialog({ open, onClose, onCreated, isAdmin 
             <div className="p-4" style={{ border: '1px solid rgba(201,168,76,0.3)', backgroundColor: 'rgba(201,168,76,0.06)' }}>
               <div className="text-[10px] tracking-[0.18em] uppercase mb-1" style={{ color: '#888' }}>Reference — read this to the guest</div>
               <div className="font-mono text-xl" style={{ color: GOLD }}>{created.booking?.booking_reference || '—'}</div>
-              <div className="text-xs mt-2" style={{ color: '#aaa' }}>
-                {created.booking?.item_name} · {created.booking?.start_date} → {created.booking?.end_date} · {formatMoney(created.booking?.total_amount)}
-              </div>
+              {/* Who it is for, and who took it: the two names a walk-in booking is
+                  argued about later. */}
+              <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                {[
+                  ['Client', created.booking?.guest_name],
+                  ['Client email', created.booking?.guest_email],
+                  ['Client phone', created.booking?.guest_phone],
+                  ['Booked by', created.booking?.booked_by_name
+                    ? `${created.booking.booked_by_name}${created.booking?.booked_by_role ? ` · ${created.booking.booked_by_role === 'admin' ? 'Administrator' : 'Staff'}` : ''}`
+                    : bookedBy.trim()],
+                  ['Item', created.booking?.item_name],
+                  ['Dates', created.booking?.start_date && created.booking?.end_date ? `${created.booking.start_date} → ${created.booking.end_date}` : null],
+                  ['Amount', created.booking?.total_amount != null ? formatMoney(created.booking.total_amount) : null],
+                  ['Payment', created.paid ? 'Paid at the desk' : 'Pending — held for 48 hours'],
+                ].filter(([, value]) => value).map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="tracking-widest uppercase mb-0.5" style={{ color: '#777' }}>{label}</dt>
+                    <dd style={{ color: '#ddd' }}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
             </div>
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => { setCreated(null); reset(); }} className="h-10 px-4 text-[11px] tracking-[0.16em] uppercase" style={{ border: '1px solid rgba(255,255,255,0.14)', color: '#ddd' }}>
@@ -290,6 +323,16 @@ export default function ManualBookingDialog({ open, onClose, onCreated, isAdmin 
                 )}
               </div>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block">
+                <span style={LABEL} className="block mb-1.5">Booked by (your name)</span>
+                <input aria-label="Booked by" value={bookedBy} onChange={event => setBookedBy(event.target.value)} style={INPUT} required maxLength={120} placeholder="Who is taking this booking?" />
+              </label>
+              <p className="text-[11px] self-end pb-2.5" style={{ color: '#666' }}>Saved as the staff member who took it, and shown on the summary.</p>
+            </div>
+
+            <p className="text-[10px] tracking-[0.18em] uppercase pt-1" style={{ color: '#777' }}>Client</p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block">

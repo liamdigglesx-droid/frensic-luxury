@@ -1312,12 +1312,17 @@ test('staff can book a room for a customer, but only an administrator can take t
   assert.equal(staffHeld.statusCode, 403, 'the staff case needs a staff token, not anonymity');
 
   const withStaff = mockResponse();
-  await adminCreateBooking(manual({ ...windowDates(310, 312) }, { authorization: 'Bearer staff-token' }), withStaff);
+  await adminCreateBooking(manual({ ...windowDates(310, 312), booked_by_name: 'Ada Obi — front desk' }, { authorization: 'Bearer staff-token' }), withStaff);
   assert.equal(withStaff.statusCode, 201, JSON.stringify(withStaff.body));
   assert.equal(withStaff.body.paid, false);
   assert.equal(withStaff.body.booking.payment_method, 'office', 'the booking is labelled as one the office took');
   assert.equal(withStaff.body.booking.payment_status, 'pending');
   assert.equal(withStaff.body.booking.booking_status, 'pending');
+  // The summary has to name both people: the client it is for, and the member
+  // of staff who took it.
+  assert.equal(withStaff.body.booking.booked_by_name, 'Ada Obi — front desk', 'the person who took the booking is on the record');
+  assert.equal(withStaff.body.booking.booked_by_role, 'staff');
+  assert.equal(withStaff.body.booking.guest_name, 'Walk-in Guest', 'the client they booked for');
   assert.equal(withStaff.body.booking.total_amount, 500000, 'the server priced it, not the browser');
   assert.ok(withStaff.body.booking.booking_reference?.startsWith('FL-'));
   assert.ok(Date.parse(withStaff.body.holdExpiresAt) > Date.now() + 47 * 3600_000, 'the room is held, not given away');
@@ -1328,6 +1333,7 @@ test('staff can book a room for a customer, but only an administrator can take t
   const paid = mockResponse();
   await withAdmin(headers => adminCreateBooking(manual({ ...windowDates(320, 322), payment_received: true }, headers), paid));
   assert.equal(paid.statusCode, 201, JSON.stringify(paid.body));
+  assert.equal(paid.body.booking.booked_by_name, 'Admin', 'an unnamed administrator is still recorded');
   assert.equal(paid.body.paid, true);
   assert.equal(paid.body.booking.payment_status, 'paid');
   assert.equal(paid.body.booking.booking_status, 'confirmed');

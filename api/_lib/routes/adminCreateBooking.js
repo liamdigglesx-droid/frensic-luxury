@@ -24,6 +24,19 @@ export default async function handler(req, res) {
 
     const body = req.body || {};
     const paidNow = body.payment_received === true;
+    // Two people are on every office booking: the client it is for, and the
+    // person who took it. The dialog sends the name the desk types; a signed-in
+    // staff account fills it in if the client is old or the field is blank.
+    const bookedByName = String(body.booked_by_name || '').trim().slice(0, 120)
+      || String(actor.staff?.full_name || '').trim()
+      || actor.staff?.email
+      || 'Admin';
+    const bookedBy = {
+      booked_by_name: bookedByName,
+      booked_by_email: actor.staff?.email || null,
+      booked_by_id: actor.staff?.id || null,
+      booked_by_role: actor.staff ? (actor.staff.role === 'admin' ? 'admin' : 'staff') : 'admin',
+    };
     // Recording money as received is an administrator's decision, exactly as it
     // is on the bookings table. Front-desk staff can still take the booking.
     if (paidNow && !actor.isAdmin) throw new ApiError(403, 'Only an administrator can record a payment.', 'forbidden');
@@ -40,6 +53,7 @@ export default async function handler(req, res) {
     // honestly as a pending hold rather than pretending it is a sale.
     const patch = paidNow
       ? {
+          ...bookedBy,
           payment_status: 'paid',
           booking_status: 'confirmed',
           hold_expires_at: null,
@@ -48,6 +62,7 @@ export default async function handler(req, res) {
           payment_verified_by: actor.staff?.id || 'admin',
         }
       : {
+          ...bookedBy,
           booking_status: 'pending',
           hold_expires_at: new Date(Date.now() + OFFICE_HOLD_HOURS * 3600_000).toISOString(),
         };
@@ -63,10 +78,11 @@ export default async function handler(req, res) {
       action: 'create',
       entity: 'Booking',
       entityId: booking.id,
-      summary: `Manual booking: ${booking.item_name} · ${booking.start_date} → ${booking.end_date} · ${paidNow ? 'paid at the desk' : 'payment pending'}`,
+      summary: `Manual booking by ${bookedByName} for ${booking.guest_name}: ${booking.item_name} · ${booking.start_date} → ${booking.end_date} · ${paidNow ? 'paid at the desk' : 'payment pending'}`,
       changes: redactChanges({
         booking_reference: booking.booking_reference,
         guest_email: booking.guest_email,
+        booked_by_name: bookedByName,
         payment_method: 'office',
         total_amount: booking.total_amount,
       }),
