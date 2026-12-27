@@ -1,8 +1,10 @@
-import { getActor, getAdminClient } from '../supabase.js';
+import crypto from 'node:crypto';
+import { getActor, getAdminClient, hashGuestToken } from '../supabase.js';
 import { ApiError, sendError } from '../http.js';
 import { safeEqual } from '../admin.js';
 import { isEmailConfigured, sendMail } from '../mail.js';
 import { REMINDER_KINDS, reminderHtml, reminderMarker, reminderRecipients, reminderSubject } from '../reminders.js';
+import { REVIEW_KIND, reviewLink, reviewRequestHtml, reviewRequestSubject, siteBase } from '../reviewRequests.js';
 
 // The reminder sweep. Vercel Cron (or any scheduler) calls this; an
 // administrator can also run it by hand from the panel to catch up.
@@ -10,6 +12,11 @@ import { REMINDER_KINDS, reminderHtml, reminderMarker, reminderRecipients, remin
 // It is deliberately safe to call repeatedly: each reminder kind has its own
 // "sent at" column and is only claimed once, so a sweep that runs every hour
 // cannot spam a guest with the same email.
+//
+// The same sweep also asks yesterday's guests how their stay was. The review
+// request lives here rather than in its own cron because Vercel Hobby allows one
+// daily schedule, and one queue an operator can run by hand is easier to trust
+// than two.
 export default async function handler(req, res) {
   try {
     const method = req.method || 'POST';
@@ -23,35 +30,57 @@ export default async function handler(req, res) {
     const body = req.body || {};
     const dryRun = body.dryRun === true || req.query?.dryRun === 'true';
     const kinds = Array.isArray(body.kinds) && body.kinds.length
-      ? body.kinds.filter(kind => REMINDER_KINDS.includes(kind))
-      : REMINDER_KINDS;
+      ? body.kinds.filter(kind => REMINDER_KINDS.includes(kind) || kind === REVIEW_KIND)
+      : [...REMINDER_KINDS, REVIEW_KIND];
     if (!kinds.length) throw new ApiError(400, 'Choose at least one reminder to send.');
 
     const client = getAdminClient();
-    const { data: due, error } = await client.rpc('booking_reminders_due', { p_now: new Date().toISOString() });
+    const now = new Date().toISOString();
+    const { data: due, error } = await client.rpc('booking_reminders_due', { p_now: now });
     if (error) throw new ApiError(503, 'The reminder queue is temporarily unavailable.');
 
     const queue = (due || []).filter(item => kinds.includes(item.reminder_kind));
+
+    let reviewQueue = [];
+    if (kinds.includes(REVIEW_KIND)) {
+      const { data: reviews, error: reviewError } = await client.rpc('booking_review_requests_due', { p_now: now });
+      // A deployment that has not run the review migration yet still sends the
+      // arrival and departure reminders it always did.
+      if (reviewError) console.error('[reminders] review queue', reviewError.code || reviewError.message);
+      else reviewQueue = reviews || [];
+    }
+
     if (dryRun) {
       return res.json({
         dryRun: true,
         emailConfigured: isEmailConfigured(),
-        due: queue.map(item => ({
-          bookingId: item.booking_id,
-          kind: item.reminder_kind,
-          dueAt: item.due_at,
-          guestEmail: item.guest_email,
-          guestName: item.guest_name,
-          itemName: item.item_name,
-          bookingReference: item.booking_reference,
-        })),
+        due: [
+          ...queue.map(item => ({
+            bookingId: item.booking_id,
+            kind: item.reminder_kind,
+            dueAt: item.due_at,
+            guestEmail: item.guest_email,
+            guestName: item.guest_name,
+            itemName: item.item_name,
+            bookingReference: item.booking_reference,
+          })),
+          ...reviewQueue.map(item => ({
+            bookingId: item.booking_id,
+            kind: REVIEW_KIND,
+            dueAt: item.due_at,
+            guestEmail: item.guest_email,
+            guestName: item.guest_name,
+            itemName: item.item_name,
+            bookingReference: item.booking_reference,
+          })),
+        ],
       });
     }
 
     if (!isEmailConfigured()) throw new ApiError(503, 'Email delivery is not configured.', 'email_unconfigured');
 
     const admins = await reminderRecipients(client);
-    const summary = { checked: queue.length, sent: 0, skipped: 0, failed: 0, completed: 0, reminders: [] };
+    const summary = { checked: queue.length + reviewQueue.length, sent: 0, skipped: 0, failed: 0, completed: 0, reviewRequests: 0, reminders: [] };
 
     for (const item of queue) {
       const marker = reminderMarker(item.reminder_kind);
@@ -124,6 +153,51 @@ export default async function handler(req, res) {
         admins: adminDelivered,
         reference: booking.booking_reference,
       });
+    }
+
+    // ------------------------------------------------------- review requests --
+    for (const item of reviewQueue) {
+      const { data: booking } = await client.from('bookings').select('*').eq('id', item.booking_id).maybeSingle();
+      if (!booking || booking.reminder_review_sent_at) { summary.skipped += 1; continue; }
+      const guestEmail = String(booking.guest_email || '').trim().toLowerCase();
+      if (!guestEmail.includes('@')) { summary.skipped += 1; continue; }
+
+      // Without a base URL there is no link to put in the email, so the request
+      // waits rather than going out broken.
+      const base = siteBase();
+      if (!base) { summary.failed += 1; continue; }
+
+      const token = crypto.randomBytes(32).toString('base64url');
+      const claim = await client
+        .from('bookings')
+        .update({ reminder_review_sent_at: new Date().toISOString(), review_token_hash: hashGuestToken(token) })
+        .eq('id', booking.id)
+        .is('reminder_review_sent_at', null)
+        .select();
+      if (claim.error) { summary.failed += 1; continue; }
+      if (!claim.data?.length) { summary.skipped += 1; continue; }
+
+      try {
+        await sendMail({
+          to: guestEmail,
+          subject: reviewRequestSubject(booking),
+          html: reviewRequestHtml(booking, reviewLink({ bookingId: booking.id, token, base })),
+        });
+        summary.sent += 1;
+        summary.reviewRequests += 1;
+        summary.reminders.push({
+          bookingId: booking.id,
+          kind: REVIEW_KIND,
+          guest: guestEmail,
+          admins: 0,
+          reference: booking.booking_reference,
+        });
+      } catch (mailError) {
+        // Nothing reached the guest: release the claim so the next sweep retries.
+        console.error('[reminders] review request', mailError?.code || mailError?.message);
+        await client.from('bookings').update({ reminder_review_sent_at: null, review_token_hash: null }).eq('id', booking.id);
+        summary.failed += 1;
+      }
     }
 
     return res.json({ success: true, ...summary });

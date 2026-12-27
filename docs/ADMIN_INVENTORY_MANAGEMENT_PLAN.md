@@ -14,6 +14,9 @@
 > - Seasonal rates, service fee, VAT and extras, priced by one shared engine and
 >   shown on the public quote (C3–C10)
 > - Check-in / check-out on the bookings screen, stamped by the server (D5)
+> - Post-stay review requests: a one-click /review link from the daily sweep, one
+>   review per stay, and the team emailed the moment a guest answers
+>   (`docs/INVENTORY_AND_REMINDERS.md`)
 >
 > Still open from this list: fleet documents (E2–E5), guests (G) and reporting (H).
 

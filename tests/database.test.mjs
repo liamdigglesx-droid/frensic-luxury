@@ -15,6 +15,7 @@ const migrations = [
   'supabase/migrations/20261208120000_city_location_on_catalog.sql',
   'supabase/migrations/20261227120000_inventory_management_and_reminders.sql',
   'supabase/migrations/20261227130000_catalogue_media_rates_extras.sql',
+  'supabase/migrations/20261227140000_guest_review_requests.sql',
 ];
 
 async function database({ beforeSecurity } = {}) {
@@ -445,5 +446,58 @@ test('seasonal rates, extras and the tax columns are constrained and private', a
   const buckets = await db.query(`select id, public from storage.buckets where id = 'catalogue-media'`);
   assert.equal(buckets.rows.length, 1, 'the media bucket exists');
   assert.equal(buckets.rows[0].public, true);
+  await db.close();
+});
+
+test('the review queue asks once, and only after a paid stay has ended', async () => {
+  const db = await database();
+  await db.exec(claims('00000000-0000-0000-0000-000000000001', 'service_role', 'admin@example.com'));
+
+  const stay = async (reference, { start, end, payment = 'paid', status = 'completed', asked = null, email = 'guest@example.com' }) => {
+    await db.exec(`insert into public.bookings
+      (booking_type, item_id, item_name, start_date, end_date, guest_email, guest_name, total_amount, payment_status, booking_status, nights_or_days, booking_reference, reminder_review_sent_at)
+      values ('stay','royal-haven','Royal Haven','${start}','${end}','${email}','Ada Obi',500000,'${payment}','${status}',2,'${reference}',${asked ? `'${asked}'` : 'null'})`);
+  };
+  const due = async iso => (await db.query(`select booking_reference from public.booking_review_requests_due('${iso}'::timestamptz)`))
+    .rows.map(row => row.booking_reference).sort();
+
+  await stay('FL-RVW00001', { start: '2030-06-10', end: '2030-06-12' });
+  // Checkout is 11:00 Lagos, which is 10:00 UTC in June.
+  assert.deepEqual(await due('2030-06-12T12:00:00Z'), [], 'two hours after checkout is too soon to ask');
+  assert.deepEqual(await due('2030-06-12T17:00:00Z'), ['FL-RVW00001'], 'the morning after checkout the guest is asked');
+  assert.deepEqual(await due('2030-07-10T17:00:00Z'), [], 'a month later the question is no longer useful');
+
+  // Unpaid, cancelled, already asked and still-running stays are never queued.
+  await stay('FL-RVW00002', { start: '2030-08-10', end: '2030-08-12', payment: 'pending' });
+  await stay('FL-RVW00003', { start: '2030-09-10', end: '2030-09-12', status: 'cancelled' });
+  await stay('FL-RVW00004', { start: '2030-10-10', end: '2030-10-12', asked: '2030-10-13T07:00:00Z' });
+  await stay('FL-RVW00005', { start: '2030-11-10', end: '2030-11-12', status: 'checked_in' });
+  assert.deepEqual(await due('2030-10-13T09:00:00Z'), [], 'nothing outstanding is asked twice');
+  assert.deepEqual(await due('2030-11-09T09:00:00Z'), [], 'a stay that has not ended is not asked about');
+  assert.deepEqual(await due('2030-11-13T09:00:00Z'), ['FL-RVW00005']);
+
+  // An answered stay leaves the queue for good, and one stay gets one review.
+  const main = (await db.query(`select id, item_name from public.bookings where booking_reference = 'FL-RVW00001'`)).rows[0];
+  await db.exec(`insert into public.reviews (guest_name, body, rating, booking_id, status)
+    values ('Ada Obi','Quiet, spotless, and the view at dawn.','5','${main.id}','pending')`);
+  assert.deepEqual(await due('2030-06-12T17:00:00Z'), [], 'an answered stay is not asked again');
+  await assert.rejects(
+    db.exec(`insert into public.reviews (guest_name, body, rating, booking_id) values ('Ada Obi','Second review.','4','${main.id}')`),
+    /duplicate key|unique/i,
+  );
+
+  // The queue is the sweep's job, not the public's.
+  const perms = await db.query(`
+    select has_function_privilege('anon', 'public.booking_review_requests_due(timestamptz)', 'EXECUTE') as anon,
+           has_function_privilege('authenticated', 'public.booking_review_requests_due(timestamptz)', 'EXECUTE') as signed_in,
+           has_function_privilege('service_role', 'public.booking_review_requests_due(timestamptz)', 'EXECUTE') as service;
+  `);
+  assert.deepEqual(perms.rows[0], { anon: false, signed_in: false, service: true });
+
+  // The token is a secret: it is stored as a hash, and never handed to a reader.
+  await db.exec(`update public.bookings set review_token_hash = repeat('a', 64) where booking_reference = 'FL-RVW00001'`);
+  await db.exec(claims('00000000-0000-0000-0000-000000000002', 'anon', null));
+  const publicRows = await db.query(`select count(*)::int as n from public.bookings`);
+  assert.equal(publicRows.rows[0].n, 0, 'the public cannot read bookings directly');
   await db.close();
 });

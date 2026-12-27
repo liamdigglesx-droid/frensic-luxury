@@ -13,6 +13,7 @@ turn it on, and how the timer and the price are derived.
 |---|---|---|
 | Apartments | `/dashboard/admin/apartments` | Live board: available / booked / unavailable / blocked, with a ticking countdown, the guest, the reference and the booking window. Create, edit, block dates, publish, archive. |
 | Cars | `/dashboard/admin/cars` | The same board for the fleet, plus plate, make/model, odometer, insurance and service dates. |
+| Reviews | `/dashboard/admin/reviews` | Approve, reject or delete a review. Reviews that came from a stay are marked **Verified stay** with the apartment's name. |
 | Extras | `/dashboard/admin/extras` | Add-ons sold with a booking (airport pickup, late checkout, child seat): price, whether it is charged per booking / per night / per day, who it applies to, how many, and whether it is on offer. |
 | Bookings | `/dashboard/admin/bookings` | Search and filter, confirm, **check in**, **check out**. The handover times are stamped by the server. |
 | Dashboard | `/dashboard/admin` | New **Reminders** panel: how many messages are due, what they are, and a "Send now" button. |
@@ -136,19 +137,45 @@ changes hands.
 
 ## Reminders
 
-Three moments, sent to the **guest**, the **super admin** and every
-**administrator** on the staff roster:
+Four moments. The three arrivals and departures go to the **guest**, the
+**super admin** and every **administrator** on the staff roster:
 
-| Kind | Fires | Subject (guest) |
-|---|---|---|
-| `checkin_24h` | Arrival within 24 hours | Your stay at … starts tomorrow |
-| `checkin_2h` | Arrival within 2 hours | Check-in opens in 2 hours |
-| `checkout` | Check-out time has passed | Check-out today |
+| Kind | Fires | Subject (guest) | Who gets it |
+|---|---|---|---|
+| `checkin_24h` | Arrival within 24 hours | Your stay at … starts tomorrow | guest + team |
+| `checkin_2h` | Arrival within 2 hours | Check-in opens in 2 hours | guest + team |
+| `checkout` | Check-out time has passed | Check-out today | guest + team |
+| `review` | 6 hours to 21 days after check-out | How was your stay at …? | guest only |
 
 Each kind has its own `…_sent_at` column on the booking, so a sweep can run as
 often as you like without sending the same email twice. The checkout sweep also
 marks the booking `completed` and records `checked_out_at`, which is what stops
 an apartment's "Unavailable" countdown running past its own end.
+
+### Review requests, and what the guest does with them
+
+The morning after a guest checks out, the same sweep emails them one question:
+*how was your stay?* The email carries a single gold **Rate your stay** button.
+A stay is only asked about once, and only when it was paid for, is not cancelled,
+has not already been answered, and ended between six hours and three weeks ago.
+
+- The link (`/review?b=<booking>&t=<token>`) needs no account and no location:
+  the guest opens it on their phone and is done in under a minute.
+- The token is 32 random bytes. Only its SHA-256 is stored on the booking, so the
+  link cannot be guessed from a booking reference and the database never holds
+  the secret that is sitting in someone's inbox.
+- One review per stay, enforced by a unique index — a forwarded link or a double
+  tap is answered with "we already have your review".
+- The guest's answer is saved as `pending`, attached to the booking, and the
+  **super admin and every administrator are emailed immediately** with the
+  rating, the headline, the text and the booking reference. A one-star review
+  that sits unseen for a week is worse than no review at all.
+- Nothing is published until someone approves it on
+  `/dashboard/admin/reviews`, where reviews that came from a stay are marked
+  **Verified stay** with the apartment's name.
+
+The Review panel on the dashboard lists outstanding review requests alongside the
+arrival and departure reminders, and **Send now** runs all four queues by hand.
 
 ### Who is "super admin"?
 
@@ -195,8 +222,14 @@ hand, from the dashboard.
      `catalogue-media` bucket with its storage policies, the service-fee and VAT
      columns, `catalogue_rates`, `catalogue_extras`, `booking_extras` and
      `bookings.price_breakdown`.
+   - `20261227140000_guest_review_requests.sql` adds the review-request trail
+     (`reminder_review_sent_at`, `review_token_hash`), links a review to the stay
+     it came from (`reviews.booking_id`), and the
+     `booking_review_requests_due()` queue.
 
-   Both are safe to re-run.
+   All three are safe to re-run. They have been applied to the production
+   project (`jhgaoemlwjradmufigyh`) and recorded in
+   `supabase_migrations.schema_migrations`.
 
 2. **Set the environment variables** (see `.env.example`):
 
@@ -208,6 +241,12 @@ hand, from the dashboard.
 
    Reminders need the existing `SMTP_*` settings. Without them the sweep returns
    `503 email_unconfigured` rather than pretending to send.
+
+   **Review links need `APP_URL`** — it is the address the button points at. If
+   it is missing the code falls back to Vercel's own
+   `VERCEL_PROJECT_PRODUCTION_URL`; if neither resolves, the review request is
+   counted as failed and retried next sweep rather than emailed with a dead
+   button.
 
 3. **Deploy**, then open `/dashboard/admin/apartments`.
 
@@ -222,7 +261,8 @@ hand, from the dashboard.
 | `catalogueMedia` | staff | A signed upload URL for one photograph on one listing |
 | `quoteBooking` | public | The priced quote for a set of dates, plus the extras on offer; rate-limited |
 | `saveCatalogue` | admin for pricing, rates, extras, publishing and deleting; staff for blocks | Create, edit, publish, archive, delete, block, unblock, housekeeping, rate, deleteRate, extra, deleteExtra, extras |
-| `sendBookingReminders` | cron secret or admin | Sweep the reminder queue; `{ dryRun: true }` reports what would go out |
+| `sendBookingReminders` | cron secret or admin | Sweep all four queues; `{ dryRun: true }` reports what would go out, `{ kinds: ['review'] }` narrows it |
+| `submitStayReview` | public, bearer of the emailed token | Save a post-stay review as `pending` and email the team |
 
 Every write goes through an explicit field allowlist (`api/_lib/catalogue.js`).
 The generic `data` route now refuses inventory writes outright, so there is no
@@ -246,6 +286,11 @@ second path that skips validation.
   endpoint reprices the dates itself and ignores the amount in the request.
 - Check-in and check-out times are server stamps; the browser cannot supply or
   backdate them.
+- A review link is a capability: a wrong or stale token gets the same refusal as
+  a booking that was never asked, and a stay that has not ended cannot be
+  reviewed yet.
+- One stay, one review; the guest's name and words are published, their email and
+  dates are not.
 - Every catalogue change, rate change and extra change is written to the audit
   log with a readable summary.
 
@@ -263,3 +308,5 @@ follow-ups from here:
    notification templates do not).
 5. A photography gallery on the public listing that uses every uploaded image,
    not just the cover.
+6. A weekly digest of guest ratings, and an average-rating figure per apartment
+   on the board.

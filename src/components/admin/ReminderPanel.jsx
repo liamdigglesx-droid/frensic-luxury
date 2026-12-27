@@ -10,6 +10,7 @@ const KIND_LABEL = {
   checkin_24h: 'Arrival tomorrow',
   checkin_2h: 'Check-in in 2 hours',
   checkout: 'Check-out due',
+  review: 'Review request',
 };
 
 /**
@@ -80,7 +81,7 @@ export default function ReminderPanel() {
       </div>
 
       <p className="text-[11px] mb-3" style={{ color: '#666' }}>
-        Guests, the super admin and every administrator are emailed automatically when an arrival is within 24 hours or 2 hours, and at check-out.
+        Guests, the super admin and every administrator are emailed automatically when an arrival is within 24 hours or 2 hours, and at check-out. The morning after departure the guest is asked how the stay was, and the team is emailed the moment they answer.
       </p>
 
       {error && <p className="text-[11px] mb-3" style={{ color: '#ff9b9b' }}>{error}</p>}
@@ -90,6 +91,7 @@ export default function ReminderPanel() {
           <CheckCircle2 size={12} />
           Sent {result.sent || 0}, skipped {result.skipped || 0}, failed {result.failed || 0}
           {result.completed ? ` · ${result.completed} stay${result.completed === 1 ? '' : 's'} marked complete` : ''}
+          {result.reviewRequests ? ` · ${result.reviewRequests} review request${result.reviewRequests === 1 ? '' : 's'}` : ''}
         </p>
       )}
 

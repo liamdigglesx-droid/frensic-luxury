@@ -91,7 +91,7 @@ export function reminderHtml(kind, booking, audience) {
       : `Check-out is due today. The apartment is released to the next guest after this time, so please have the keys returned before then.`;
 
   const closing = kind === 'checkout'
-    ? `<p style="color:#555;font-size:14px">Thank you for staying with Frensic Luxury. We would love to hear how it went — reply to this email with your review and we will publish it with your name.</p>`
+    ? `<p style="color:#555;font-size:14px">Thank you for staying with Frensic Luxury. We will email you a link tomorrow morning so you can rate the stay in under a minute — or reply to this email now if something needs putting right.</p>`
     : `<p style="color:#555;font-size:14px">Need to change anything? Reply to this email or call the office and quote reference <strong>${reference}</strong>.</p>`;
 
   return `${brandHeader()}

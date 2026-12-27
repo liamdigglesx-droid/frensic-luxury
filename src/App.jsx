@@ -19,6 +19,7 @@ const Rooms = lazy(() => import('./pages/Rooms'));
 const Cars = lazy(() => import('./pages/Cars'));
 const Book = lazy(() => import('./pages/Book'));
 const Reviews = lazy(() => import('./pages/Reviews'));
+const LeaveReview = lazy(() => import('./pages/LeaveReview'));
 const Contact = lazy(() => import('./pages/Contact'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const MyBookings = lazy(() => import('./pages/MyBookings'));
@@ -72,6 +73,9 @@ const AuthenticatedApp = () => {
         <Route path="/cars" element={<Cars />} />
         <Route path="/book" element={<Book />} />
         <Route path="/reviews" element={<Reviews />} />
+        {/* The link in the post-stay email. No login and no location gate: the
+            token in the URL is the credential, and the server checks it. */}
+        <Route path="/review" element={<LeaveReview />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/my-bookings" element={<MyBookings />} />

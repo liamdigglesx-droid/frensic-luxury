@@ -18,6 +18,7 @@ import sendBookingConfirmation from './_lib/routes/sendBookingConfirmation.js';
 import sendBookingReminders from './_lib/routes/sendBookingReminders.js';
 import sendPaidBookingSlack from './_lib/routes/sendPaidBookingSlack.js';
 import submitReceipt from './_lib/routes/submitReceipt.js';
+import submitStayReview from './_lib/routes/submitStayReview.js';
 import verifyAdminCredentials from './_lib/routes/verifyAdminCredentials.js';
 import verifyPayment from './_lib/routes/verifyPayment.js';
 
@@ -43,6 +44,7 @@ const routes = Object.freeze({
   sendBookingReminders,
   sendPaidBookingSlack,
   submitReceipt,
+  submitStayReview,
   verifyAdminCredentials,
   verifyPayment,
 });

@@ -140,6 +140,30 @@ export function createFakeClient(store) {
           });
         return { data: items, error: null };
       }
+      // Mirrors public.booking_review_requests_due: a paid stay that ended
+      // between 6 hours and 21 days ago, never asked, never answered.
+      if (name === 'booking_review_requests_due') {
+        const at = args?.p_now ? Date.parse(args.p_now) : Date.now();
+        const rows = (store.bookings || []).filter(booking => booking.payment_status === 'paid'
+          && booking.booking_status !== 'cancelled'
+          && booking.guest_email
+          && booking.ends_at
+          && !booking.reminder_review_sent_at
+          && Date.parse(booking.ends_at) <= at - 6 * 3600_000
+          && Date.parse(booking.ends_at) > at - 21 * 86400_000
+          && !(store.reviews || []).some(review => review.booking_id === booking.id));
+        return {
+          data: rows.map(booking => ({
+            booking_id: booking.id,
+            due_at: booking.ends_at,
+            guest_email: booking.guest_email,
+            guest_name: booking.guest_name,
+            item_name: booking.item_name,
+            booking_reference: booking.booking_reference,
+          })),
+          error: null,
+        };
+      }
       if (name === 'booking_reminders_due') {
         const at = args?.p_now ? new Date(args.p_now).getTime() : Date.now();
         const rows = [];

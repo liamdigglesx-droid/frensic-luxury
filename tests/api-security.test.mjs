@@ -1095,3 +1095,173 @@ test('check-in and check-out are stamped by the server, not the browser', async 
   assert.equal(res.statusCode, 200);
   assert.equal(store.bookings.find(row => row.id === bookingId).hold_expires_at, null, 'a cancellation releases any hold');
 });
+
+// ---------------------------------------------------------------------------
+// The post-stay review request, and the answer coming back.
+// ---------------------------------------------------------------------------
+
+test('a guest is asked how their stay was, and the team hears the answer', async () => {
+  const { default: sendBookingReminders } = await import('../api/_lib/routes/sendBookingReminders.js');
+  const { default: submitStayReview } = await import('../api/_lib/routes/submitStayReview.js');
+  const previous = {
+    secret: process.env.CRON_SECRET,
+    superAdmin: process.env.SUPER_ADMIN_EMAIL,
+    appUrl: process.env.APP_URL,
+  };
+  process.env.CRON_SECRET = 'top-secret-value';
+  process.env.SUPER_ADMIN_EMAIL = 'owner@example.com';
+  process.env.APP_URL = 'https://example.test';
+  store.admin_credentials = [];
+  store.profiles.push({ id: 'admin-user', role: 'admin', full_name: 'Admin' });
+  store.authUsers = [{ id: 'admin-user', email: 'admin@example.com' }];
+  store.reviews = [];
+
+  const stay = {
+    id: crypto.randomUUID(), booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
+    guest_email: 'reviewer@example.com', guest_name: 'Ada Obi', guest_phone: '08000000000',
+    start_date: daysFromToday(-4), end_date: daysFromToday(-2), nights_or_days: 2,
+    payment_status: 'paid', booking_status: 'completed', booking_reference: 'FL-REV00001',
+    starts_at: new Date(Date.now() - 4 * 86400_000).toISOString(),
+    ends_at: new Date(Date.now() - 2 * 86400_000).toISOString(),
+    reminder_checkin_24h_sent_at: new Date().toISOString(),
+    reminder_checkin_2h_sent_at: new Date().toISOString(),
+    reminder_checkout_sent_at: new Date().toISOString(),
+    total_amount: 500000,
+  };
+  // A stay that has not finished yet must never be asked about.
+  const early = {
+    ...stay, id: crypto.randomUUID(), guest_email: 'still-here@example.com',
+    booking_reference: 'FL-REV00002', booking_status: 'checked_in',
+    ends_at: new Date(Date.now() + 2 * 86400_000).toISOString(),
+    start_date: daysFromToday(-1), end_date: daysFromToday(2),
+  };
+  store.bookings.push(stay, early);
+
+  try {
+    external.gmail.length = 0;
+    const first = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, first);
+    assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+    assert.equal(first.body.reviewRequests, 1, 'exactly the finished stay is asked about');
+
+    const request = external.gmail.find(message => message.to === 'reviewer@example.com');
+    assert.ok(request, 'the guest is emailed');
+    assert.match(request.subject, /how was your stay at royal haven/i);
+    assert.match(request.html, /Rate your stay/);
+    assert.ok(!external.gmail.some(message => message.to === 'still-here@example.com'), 'a stay that is still running is not asked about');
+
+    // The link carries a booking id and a one-use token, and the token is only
+    // ever stored as a hash.
+    const link = /review\?b=([0-9a-f-]+)&(?:amp;)?t=([A-Za-z0-9_-]+)/.exec(request.html);
+    assert.ok(link, `the email contains the review link: ${String(request.html).match(/review[^"<]{0,120}/)?.[0]}`);
+    const [, bookingId, token] = link;
+    assert.equal(bookingId, stay.id);
+    const stored = store.bookings.find(row => row.id === stay.id);
+    assert.equal(stored.review_token_hash.length, 64, 'a sha-256 digest is stored');
+    assert.ok(!JSON.stringify(store.bookings).includes(token), 'the raw token never reaches the database');
+    assert.ok(stored.reminder_review_sent_at);
+
+    // Running the sweep again does not ask twice.
+    external.gmail.length = 0;
+    const second = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, second);
+    assert.equal(second.body.reviewRequests, 0);
+    assert.equal(external.gmail.length, 0);
+
+    // A wrong token is refused and tells the guest nothing about the booking.
+    const forged = mockResponse();
+    await submitStayReview(req({ bookingId: stay.id, token: 'x'.repeat(43), rating: 1, body: 'Not the real link at all.' }), forged);
+    assert.equal(forged.statusCode, 403);
+
+    const missing = mockResponse();
+    await submitStayReview(req({ bookingId: stay.id, token, rating: 9, body: 'Nice enough place to stay.' }), missing);
+    assert.equal(missing.statusCode, 400, 'the rating must be one to five');
+
+    const short = mockResponse();
+    await submitStayReview(req({ bookingId: stay.id, token, rating: 5, body: 'ok' }), short);
+    assert.equal(short.statusCode, 400, 'an empty review is not a review');
+
+    // A stay that has not ended cannot be reviewed yet.
+    const notYet = mockResponse();
+    await submitStayReview(req({ bookingId: early.id, token, rating: 5, body: 'The apartment was lovely.' }), notYet);
+    assert.equal(notYet.statusCode, 403, 'a token for one booking does not open another');
+
+    external.gmail.length = 0;
+    const accepted = mockResponse();
+    await submitStayReview(req({ bookingId: stay.id, token, rating: 4, headline: 'Quiet and spotless', body: 'The apartment was spotless and the view at dawn was worth the early flight.' }), accepted);
+    assert.equal(accepted.statusCode, 201, JSON.stringify(accepted.body));
+    assert.equal(accepted.body.review.rating, 4);
+    assert.equal(accepted.body.review.status, 'pending', 'reviews are moderated before they are published');
+    assert.ok(accepted.body.notified >= 2, 'the super admin and the roster administrators both hear about it');
+
+    const storedReview = store.reviews.find(row => row.booking_id === stay.id);
+    assert.ok(storedReview, 'the review is attached to the stay');
+    assert.equal(storedReview.guest_name, 'Ada Obi', 'the name on the booking is used when the guest leaves it blank');
+    assert.equal(storedReview.service_type, 'stay');
+
+    const toOwner = external.gmail.find(message => message.to === 'owner@example.com');
+    assert.ok(toOwner, 'the owner is told');
+    assert.match(toOwner.subject, /REVIEW 4\/5/);
+    assert.match(toOwner.html, /Quiet and spotless/);
+    const toAdmin = external.gmail.find(message => message.to === 'admin@example.com');
+    assert.ok(toAdmin, 'the administrators on the roster are told');
+    assert.match(toAdmin.html, /FL-REV00001/, 'the team can find the booking');
+
+    // One review per stay, however many times the link is opened.
+    const again = mockResponse();
+    await submitStayReview(req({ bookingId: stay.id, token, rating: 5, body: 'Actually I meant to say five stars.' }), again);
+    assert.equal(again.statusCode, 409);
+    assert.equal(store.reviews.filter(row => row.booking_id === stay.id).length, 1);
+
+    // And an asked, answered stay drops out of the queue.
+    external.gmail.length = 0;
+    const settled = mockResponse();
+    await sendBookingReminders({ method: 'GET', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {} }, settled);
+    assert.equal(settled.body.reviewRequests, 0);
+  } finally {
+    for (const [key, value] of Object.entries({ CRON_SECRET: previous.secret, SUPER_ADMIN_EMAIL: previous.superAdmin, APP_URL: previous.appUrl })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('the review queue is staff-only and can be dry-run before anything is sent', async () => {
+  const { default: sendBookingReminders } = await import('../api/_lib/routes/sendBookingReminders.js');
+  const previous = { secret: process.env.CRON_SECRET, appUrl: process.env.APP_URL };
+  process.env.CRON_SECRET = 'top-secret-value';
+  process.env.APP_URL = 'https://example.test';
+
+  const finished = {
+    id: crypto.randomUUID(), booking_type: 'stay', item_id: 'royal-haven', item_name: 'Royal Haven',
+    guest_email: 'dryrun@example.com', guest_name: 'Dry Run', guest_phone: '08000000000',
+    start_date: daysFromToday(-3), end_date: daysFromToday(-1), nights_or_days: 2,
+    payment_status: 'paid', booking_status: 'completed', booking_reference: 'FL-REV00003',
+    ends_at: new Date(Date.now() - 1 * 86400_000).toISOString(),
+    total_amount: 500000,
+  };
+  store.bookings.push(finished);
+
+  try {
+    const anonymous = mockResponse();
+    await sendBookingReminders(req({}), anonymous);
+    assert.equal(anonymous.statusCode, 403, 'guests cannot read the queue');
+
+    const admin = mockResponse();
+    await withAdmin(headers => sendBookingReminders(req({ dryRun: true }, headers), admin));
+    assert.equal(admin.statusCode, 200);
+    const queued = admin.body.due.find(item => item.bookingId === finished.id && item.kind === 'review');
+    assert.ok(queued, 'the finished stay is listed as a review request');
+    assert.equal(external.gmail.filter(message => message.to === 'dryrun@example.com').length, 0, 'a dry run sends nothing');
+
+    // Asking for one kind only leaves the other queues alone.
+    const onlyReviews = mockResponse();
+    await sendBookingReminders({ method: 'POST', headers: { 'x-reminder-secret': 'top-secret-value' }, query: {}, body: { kinds: ['review'], dryRun: true } }, onlyReviews);
+    assert.ok(onlyReviews.body.due.every(item => item.kind === 'review'), 'kinds filter the queue');
+  } finally {
+    for (const [key, value] of Object.entries({ CRON_SECRET: previous.secret, APP_URL: previous.appUrl })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});

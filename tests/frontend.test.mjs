@@ -1356,3 +1356,82 @@ test('photographs, the month calendar and the quote are wired to the server, not
   assert.match(bookings, /checked_in/, 'staff can check a guest in');
   assert.match(bookings, /'completed'/, 'staff can check a guest out');
 });
+
+test('a guest who follows the emailed link can rate the stay without an account', async () => {
+  const calls = [];
+  const { window, errors } = dom(calls);
+  window.history.replaceState({}, '', '/review?b=11111111-1111-4111-8111-111111111111&t=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  window.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), body: options.body });
+    return { ok: true, status: 201, text: async () => JSON.stringify({ review: { id: 'r1', rating: 4, status: 'pending' } }) };
+  };
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import { BrowserRouter } from 'react-router-dom';
+    import LeaveReview from '@/pages/LeaveReview';
+    const root = createRoot(document.getElementById('root'));
+    root.render(<BrowserRouter><LeaveReview /></BrowserRouter>);
+    globalThis.__unmount = () => root.unmount();
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(300);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const document = window.document;
+  assert.ok(document.querySelector('form'), 'the rating form is shown straight away');
+  assert.match(document.body.textContent, /How was your stay\?/);
+
+  // Four stars, then a sentence: nothing else is asked of the guest.
+  const stars = document.querySelectorAll('[role="radio"]');
+  assert.equal(stars.length, 5, 'a five-star control');
+  stars[3].click();
+  const textarea = document.querySelector('textarea');
+  Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Quiet, spotless, and the view at dawn.');
+  textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await wait(50);
+  document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(200);
+
+  assert.equal(calls.length, 1, 'one request, to the review endpoint');
+  assert.match(calls[0].url, /\/api\/submitStayReview$/);
+  const body = JSON.parse(calls[0].body);
+  assert.equal(body.bookingId, '11111111-1111-4111-8111-111111111111');
+  assert.equal(body.token, 'a'.repeat(43), 'the token from the link is what authorises the write');
+  assert.equal(body.rating, 4);
+  assert.match(body.body, /Quiet, spotless/);
+  assert.match(document.body.textContent, /Thank you/, 'the guest sees confirmation');
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+  window.__unmount();
+  window.close();
+});
+
+test('the review request and its answer are wired end to end', async () => {
+  const read = file => readFileSync(path.join(root, file), 'utf8');
+
+  const migration = read('supabase/migrations/20261227140000_guest_review_requests.sql');
+  assert.match(migration, /reminder_review_sent_at/, 'a stay is asked once');
+  assert.match(migration, /review_token_hash/, 'only the token hash is stored');
+  assert.match(migration, /booking_review_requests_due/, 'the queue lives in the database');
+  assert.match(migration, /unique index/i, 'one review per stay');
+
+  const sweep = read('api/_lib/routes/sendBookingReminders.js');
+  assert.match(sweep, /booking_review_requests_due/);
+  assert.match(sweep, /reviewRequestHtml/, 'the ask goes out from the existing daily sweep');
+  assert.match(sweep, /review_token_hash/, 'the token is written before the email');
+
+  const submit = read('api/_lib/routes/submitStayReview.js');
+  assert.match(submit, /hashGuestToken/, 'the link token is verified against its hash');
+  assert.match(submit, /reminderRecipients/, 'the team is emailed when a guest answers');
+  assert.match(submit, /status: 'pending'/, 'an answer is moderated before it is published');
+
+  const app = read('src/App.jsx');
+  assert.match(app, /path="\/review"/, 'the emailed link has a page');
+
+  const dashboard = read('src/components/admin/ReminderPanel.jsx');
+  assert.match(dashboard, /review: 'Review request'/, 'operators can see the review queue');
+});
