@@ -34,7 +34,9 @@ export function validateBookingInput(body = {}) {
   const guestPhone = String(body.guest_phone || '').trim();
   const guestsCount = Number(body.guests_count);
   if (!['stay', 'drive'].includes(bookingType)) throw new ApiError(400, 'Choose a valid booking type.');
-  if (!['paystack', 'bank_transfer', 'call_to_book'].includes(paymentMethod)) throw new ApiError(400, 'Choose a valid payment method.');
+  // 'office' is a booking the team recorded themselves — cash at the desk, a
+  // transfer already in the account, or a decision the owner made on the phone.
+  if (!['paystack', 'bank_transfer', 'call_to_book', 'office'].includes(paymentMethod)) throw new ApiError(400, 'Choose a valid payment method.');
   if (paymentMethod === 'call_to_book' && bookingType !== 'drive') throw new ApiError(400, 'Call to book is only available for car rentals.');
   if (!itemId || itemId.length > 100) throw new ApiError(400, 'Choose a valid room or vehicle.');
   if (!DATE.test(startDate || '') || !DATE.test(endDate || '')) throw new ApiError(400, 'Enter valid dates.');

@@ -1435,3 +1435,117 @@ test('the review request and its answer are wired end to end', async () => {
   const dashboard = read('src/components/admin/ReminderPanel.jsx');
   assert.match(dashboard, /review: 'Review request'/, 'operators can see the review queue');
 });
+
+test('an administrator can book a room for a customer from the panel', async () => {
+  const calls = [];
+  const { window, errors } = dom(calls);
+  window.fetch = async (url, options = {}) => {
+    const target = String(url);
+    const body = options.body ? JSON.parse(options.body) : {};
+    calls.push({ url: target, body });
+    const reply = data => ({ ok: true, status: 200, text: async () => JSON.stringify(data) });
+    if (target.includes('/api/catalogueStatus')) {
+      return reply({
+        items: [
+          { item_type: 'stay', item_id: 'r1', slug: 'royal-haven', name: 'Royal Haven', price: 250000, catalogue_status: 'published', live_status: 'available', location: 'abuja' },
+          { item_type: 'drive', item_id: 'c1', slug: 'luxurious-style', name: 'Luxurious Style', price: 80000, catalogue_status: 'published', live_status: 'available', location: 'abuja' },
+        ],
+      });
+    }
+    if (target.includes('/api/quoteBooking')) return reply({ quote: { total: 500000, subtotal: 500000, nights: 2, seasonal: false, serviceFee: 0, vat: 0 } });
+    if (target.includes('/api/adminCreateBooking')) {
+      return reply({
+        booking: {
+          id: 'b1', booking_reference: 'FL-AB12CD34', item_name: 'Royal Haven',
+          start_date: body.start_date, end_date: body.end_date, total_amount: 500000, payment_method: 'office', payment_status: 'paid',
+        },
+        paid: true, emailed: true,
+      });
+    }
+    return reply({});
+  };
+
+  const source = `
+    import { createRoot } from 'react-dom/client';
+    import ManualBookingDialog from '@/components/admin/ManualBookingDialog';
+    const root = createRoot(document.getElementById('root'));
+    root.render(<ManualBookingDialog open onClose={() => {}} onCreated={() => { globalThis.__created = true; }} isAdmin />);
+    globalThis.__unmount = () => root.unmount();
+  `;
+  try {
+    window.eval(await bundle(null, [], source));
+    await wait(350);
+  } catch (error) {
+    window.close();
+    throw error;
+  }
+
+  const document = window.document;
+  const select = document.querySelector('select');
+  assert.ok(select, 'the catalogue is offered');
+  assert.equal(select.options.length, 2, 'only the published Abuja apartment plus the placeholder');
+
+  // The office picks the town first: Uyo must not offer an Abuja listing.
+  const clickCity = async label => {
+    const button = [...document.querySelectorAll('button')].find(node => node.textContent.trim() === label);
+    assert.ok(button, `the ${label} toggle is offered`);
+    button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await wait(150);
+  };
+
+  await clickCity('Uyo');
+  assert.equal(document.querySelector('select').options.length, 1, 'Uyo offers only its own listings, and it has none');
+  assert.match(document.body.textContent, /Nothing published in Uyo/);
+
+  await clickCity('Abuja');
+  const abuja = document.querySelector('select');
+  assert.equal(abuja.options.length, 2, 'Abuja comes back with its own apartment');
+
+  Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set.call(abuja, 'royal-haven');
+  abuja.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await wait(400);
+
+  assert.match(document.body.textContent, /500,000/, 'the server quote is shown before anything is written');
+
+  setInput(window, document.querySelector('[aria-label="Guest name"]'), 'Walk-in Guest');
+  setInput(window, document.querySelector('[aria-label="Guest phone"]'), '08011112222');
+  setInput(window, document.querySelector('[aria-label="Guest email"]'), 'desk@example.com');
+  await wait(50);
+
+  document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await wait(250);
+
+  const created = calls.filter(call => call.url.includes('/api/adminCreateBooking'));
+  assert.equal(created.length, 1, 'one booking request');
+  assert.equal(created[0].body.item_id, 'royal-haven');
+  assert.equal(created[0].body.guest_name, 'Walk-in Guest');
+  assert.equal(created[0].body.guest_email, 'desk@example.com');
+  assert.equal(created[0].body.payment_received, true, 'the desk received the money');
+  assert.equal(created[0].body.booking_type, 'stay');
+  assert.equal(window.__created, true, 'the bookings screen is told to refresh');
+  assert.match(document.body.textContent, /FL-AB12CD34/, 'the reference is shown for the operator to read out');
+  assert.match(document.body.textContent, /Booked and paid/);
+  assert.ok(!errors.some(error => /is not a function|Cannot read/.test(String(error))), String(errors[0] || ''));
+  window.__unmount();
+  window.close();
+});
+
+test('the manual booking button is wired to the office booking route', async () => {
+  const read = file => readFileSync(path.join(root, file), 'utf8');
+
+  const screen = read('src/pages/admin/AdminBookings.jsx');
+  assert.match(screen, /ManualBookingDialog/, 'the bookings screen hosts the dialog');
+  assert.match(screen, /New booking/, 'there is a button for it');
+  assert.match(screen, /office: 'Office \/ cash'/, 'a desk booking is labelled honestly in the details');
+
+  const dialog = read('src/components/admin/ManualBookingDialog.jsx');
+  assert.match(dialog, /adminCreateBooking/, 'the dialog writes through the staff-only route');
+  assert.match(dialog, /quoteBooking/, 'the price comes from the server, not the form');
+  assert.match(dialog, /payment_received/, 'the operator decides whether the money was taken');
+
+  const route = read('api/_lib/routes/adminCreateBooking.js');
+  assert.match(route, /actor\.privileged/, 'only staff can use it');
+  assert.match(route, /actor\.isAdmin/, 'recording a payment needs an administrator');
+  assert.match(route, /createBookingRecord/, 'it reuses the public booking path rather than a second one');
+  assert.match(route, /sendBookingEmail/, 'a paid booking is confirmed to the guest');
+});

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { adminAnalytics } from '@/lib/adminInsights';
 import ReminderPanel from '@/components/admin/ReminderPanel';
+import { bookingCity, buildCityIndex, cityLabel } from '@/lib/cities';
 
 const GOLD = '#C9A84C';
 const CARD_BG = { backgroundColor: '#0a0a0a', border: '1px solid rgba(255,255,255,0.07)' };
@@ -44,6 +45,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState(null);
   const [insightsError, setInsightsError] = useState('');
+  const [cityIndex, setCityIndex] = useState({});
 
   // Visits and the audit trail live behind the admin token; a failure here must
   // not take the whole dashboard down, so it is reported separately.
@@ -51,6 +53,14 @@ export default function AdminDashboard() {
     adminAnalytics.summary(7)
       .then(setInsights)
       .catch(() => setInsightsError('Visitor analytics and the audit trail are unavailable right now.'));
+  }, []);
+
+  // Every recent booking says which city it is in; the city lives on the item,
+  // so the catalogue is read once more to join the two.
+  useEffect(() => {
+    base44.functions.invoke('catalogueStatus', {})
+      .then(response => setCityIndex(buildCityIndex(response?.data?.items || [])))
+      .catch(() => setCityIndex({}));
   }, []);
 
   useEffect(() => {
@@ -254,7 +264,9 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <div className="text-sm" style={{ color: '#F9F9F9' }}>{b.guest_name || b.guest_email}</div>
-                  <div className="text-xs" style={{ color: '#666' }}>{b.item_name} · {b.start_date} → {b.end_date}</div>
+                  <div className="text-xs" style={{ color: '#666' }}>
+                    <span style={{ color: GOLD }}>{cityLabel(bookingCity(b, cityIndex))}</span> · {b.item_name} · {b.start_date} → {b.end_date}
+                  </div>
                 </div>
               </div>
               <div className="text-right">

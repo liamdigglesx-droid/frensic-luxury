@@ -1265,3 +1265,139 @@ test('the review queue is staff-only and can be dry-run before anything is sent'
     }
   }
 });
+
+// ---------------------------------------------------------------------------
+// The office booking a stay on a guest's behalf.
+// ---------------------------------------------------------------------------
+
+test('staff can book a room for a customer, but only an administrator can take the money', async () => {
+  const { default: adminCreateBooking } = await import('../api/_lib/routes/adminCreateBooking.js');
+  store.catalogue_rates = [];
+  store.catalogue_extras = [];
+  const room = store.rooms[0];
+  room.price_per_night = 250000;
+  room.cleaning_fee = 0;
+  room.service_fee_pct = 0;
+  room.vat_pct = 0;
+  room.min_nights = 1;
+
+  const manual = (extra = {}, headers = {}) => req({
+    booking_type: 'stay',
+    item_id: 'royal-haven',
+    ...windowDates(300, 302),
+    guests_count: 2,
+    guest_name: 'Walk-in Guest',
+    guest_email: 'desk@example.com',
+    guest_phone: '08011112222',
+    special_requests: 'Arriving late',
+    ...extra,
+  }, headers);
+
+  const anonymous = mockResponse();
+  await adminCreateBooking(manual(), anonymous);
+  assert.equal(anonymous.statusCode, 403, 'a guest cannot write a booking through the office route');
+
+  const guest = mockResponse();
+  await adminCreateBooking(manual({}, { authorization: 'Bearer guest-token' }), guest);
+  assert.equal(guest.statusCode, 403);
+
+  // Front-desk staff can take the booking, but not claim money was received.
+  const staffPaid = mockResponse();
+  await adminCreateBooking(manual({ payment_received: true }), staffPaid);
+  assert.equal(staffPaid.statusCode, 403, 'taking money is an administrator decision');
+
+  external.gmail.length = 0;
+  const staffHeld = mockResponse();
+  await adminCreateBooking(manual({ ...windowDates(310, 312) }), staffHeld);
+  assert.equal(staffHeld.statusCode, 403, 'the staff case needs a staff token, not anonymity');
+
+  const withStaff = mockResponse();
+  await adminCreateBooking(manual({ ...windowDates(310, 312) }, { authorization: 'Bearer staff-token' }), withStaff);
+  assert.equal(withStaff.statusCode, 201, JSON.stringify(withStaff.body));
+  assert.equal(withStaff.body.paid, false);
+  assert.equal(withStaff.body.booking.payment_method, 'office', 'the booking is labelled as one the office took');
+  assert.equal(withStaff.body.booking.payment_status, 'pending');
+  assert.equal(withStaff.body.booking.booking_status, 'pending');
+  assert.equal(withStaff.body.booking.total_amount, 500000, 'the server priced it, not the browser');
+  assert.ok(withStaff.body.booking.booking_reference?.startsWith('FL-'));
+  assert.ok(Date.parse(withStaff.body.holdExpiresAt) > Date.now() + 47 * 3600_000, 'the room is held, not given away');
+  assert.equal(external.gmail.filter(message => message.to === 'desk@example.com').length, 0, 'an unpaid booking is not confirmed to the guest');
+
+  // An administrator who has the money confirms it there and then.
+  external.gmail.length = 0;
+  const paid = mockResponse();
+  await withAdmin(headers => adminCreateBooking(manual({ ...windowDates(320, 322), payment_received: true }, headers), paid));
+  assert.equal(paid.statusCode, 201, JSON.stringify(paid.body));
+  assert.equal(paid.body.paid, true);
+  assert.equal(paid.body.booking.payment_status, 'paid');
+  assert.equal(paid.body.booking.booking_status, 'confirmed');
+  assert.equal(paid.body.booking.hold_expires_at, null);
+  const stored = store.bookings.find(row => row.id === paid.body.booking.id);
+  assert.equal(stored.payment_verified_by, 'admin');
+  assert.ok(stored.payment_verified_at);
+  assert.ok(external.gmail.some(message => message.to === 'desk@example.com'), 'the guest is sent the confirmation');
+
+  // The room is now committed: the same dates cannot be sold again, through
+  // this route or the public one.
+  const clash = mockResponse();
+  await withAdmin(headers => adminCreateBooking(manual({ ...windowDates(320, 322), guest_email: 'someone-else@example.com', payment_received: true }, headers), clash));
+  assert.equal(clash.statusCode, 409);
+
+  // A blackout date is refused too, because the same availability check runs.
+  store.catalogue_blocks.push({ id: crypto.randomUUID(), item_type: 'stay', item_id: 'royal-haven', starts_on: daysFromToday(330), ends_on: daysFromToday(332), reason: 'Maintenance' });
+  const blocked = mockResponse();
+  await withAdmin(headers => adminCreateBooking(manual({ ...windowDates(330, 332) }, headers), blocked));
+  assert.equal(blocked.statusCode, 409);
+  store.catalogue_blocks = store.catalogue_blocks.filter(block => block.reason !== 'Maintenance');
+
+  // Nonsense is refused before anything is written.
+  const noEmail = mockResponse();
+  await withAdmin(headers => adminCreateBooking(manual({ ...windowDates(340, 342), guest_email: 'not-an-email' }, headers), noEmail));
+  assert.equal(noEmail.statusCode, 400);
+
+  const backwards = mockResponse();
+  await withAdmin(headers => adminCreateBooking(manual({ ...windowDates(342, 340) }, headers), backwards));
+  assert.equal(backwards.statusCode, 400);
+
+  const unpublished = mockResponse();
+  await withAdmin(async headers => {
+    const previousStatus = store.rooms[0].status;
+    store.rooms[0].status = 'draft';
+    await adminCreateBooking(manual({ ...windowDates(350, 352) }, headers), unpublished);
+    store.rooms[0].status = previousStatus;
+  });
+  assert.equal(unpublished.statusCode, 400, 'a draft apartment cannot be booked, even by the office');
+});
+
+test('a manual booking carries the same seasonal price as one made online', async () => {
+  const { default: adminCreateBooking } = await import('../api/_lib/routes/adminCreateBooking.js');
+  const room = store.rooms[0];
+  room.price_per_night = 250000;
+  room.cleaning_fee = 0;
+  room.service_fee_pct = 5;
+  room.vat_pct = 0;
+  store.catalogue_rates = [
+    { id: crypto.randomUUID(), item_type: 'stay', item_id: 'royal-haven', starts_on: daysFromToday(250), ends_on: daysFromToday(252), rate: 400000, label: 'Christmas' },
+  ];
+
+  const res = mockResponse();
+  await withAdmin(headers => adminCreateBooking(req({
+    booking_type: 'stay',
+    item_id: 'royal-haven',
+    ...windowDates(250, 252),
+    guests_count: 2,
+    guest_name: 'Holiday Guest',
+    guest_email: 'holiday@example.com',
+    guest_phone: '08099998888',
+    payment_received: true,
+  }, headers), res));
+
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  // Two seasonal nights at 400,000 = 800,000; 5% service fee = 40,000.
+  assert.equal(res.body.booking.total_amount, 840000);
+  assert.equal(res.body.booking.price_breakdown.seasonal, true);
+  assert.equal(res.body.booking.price_breakdown.lineItems[0].amount, 800000);
+
+  room.service_fee_pct = 0;
+  store.catalogue_rates = [];
+});
